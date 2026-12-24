@@ -1,0 +1,21 @@
+# mission1.txt for BENCH_EMS=1 (the speech pack : faces and speech in flight) : the game keeps its files in EMS, so
+# "until FILE" cannot see them opened again : fixed times, found from images.
+700 key esc
+800 key esc
+1700 click 160 137             # Start New Game
+2300 key esc                   # the introduction's scenes
+2500 key esc
+2700 key esc
+2900 key esc
+3100 key esc
+3300 key esc
+3460 key c                     # personnel database : [C]reate a new personnel file
++80 text chris
++4 key enter
++60 text blair
++4 key enter
++60 text maverick
++4 key enter
++180 click 158 100             # ready room : Fly mission
++150 until flight esc 150      # Stardate, the flight deck's scene (subtitled, not spoken), loading
++200                           # in flight

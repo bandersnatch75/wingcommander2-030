@@ -1,0 +1,1285 @@
+; Copyright (C) 2026 plageman75. Licence : GNU LGPL, version 2.1 or later (LICENSE-LGPL), not the MIT licence of the rest.
+; From opl2.py, whose envelope was written after reading Nuked OPL3 (Copyright (C) 2013-2020 Nuke.YKT, LGPL 2.1 or
+; later, https://github.com/nukeykt/Nuked-OPL3) : its structure and constant tables are close to it.
+; opl.a56 - the OPL2's synthesis on the DSP56001 : tools-py/wc/opl2.py's Light, to the bit (test_opl.py). 9 channels of 2
+; operators. A block of 16 samples in one go : first the update of the envelopes, then for each sample and operator : the
+; phase, a table per waveform, the gain. Integers in the a1 / x / y words. No geometry : the DSP for the sound alone.
+;
+; The real DSP has 10 413 instruction cycles per block (16 / 24 585 Hz, 62.5 ns ; Hatari's runs twice as fast). What
+; keeps it in : (1) an operator holds the address of its update (O_H) : the fast ones, ~18 cycles, only move the level and
+; look up the gain ; everything else (rates, increment, wave, feedback, key) is in h_slow, run after a write to the
+; operator, a change of stage or of the vibrato's position ; (2) a write only stores its fields and marks the operators,
+; through two tables by register ; (3) gen16's parallel moves ; (4) all of it in internal P : with external P, each
+; access to external Y costs one more cycle.
+;
+; Protocol (24-bit words through the host port) :
+;   1 tables : gains 1280 (<< 8), waves 4 x 1024, decay 64, attack 64 (<< 8), operators 32, mult 16, KSL 16, powers 8,
+;     feedback 8
+;   2 write : register << 8 | value           3 a block -> its 16 samples
+;   4 R : R blocks without output -> one word (the bench)
+;   5 : the sound : the words received are writes (fast interrupt, a ring ; -1 : stop ; $800000 + byte : a sample of the
+;     speech, 10 752.7 Hz unsigned, mixed in), the blocks go to the DAC through
+;     the SSI (fast interrupt, a ring : 16-bit words, left, right ; registers r6, r7 reserved)
+;   6 R : R blocks, each the worst one : WR_MAX writes before it, all the operators through h_slow -> one word (the bench)
+;
+; Memory : per sample in internal X, Y, the rest in external Y, above the code : on the Falcon external Y:n is P:n
+; (n < $4000 ; Y:$4000 is Y:0 again) and X:n is P:$4000 + n.
+
+PBC	equ	$ffe0
+HSR	equ	$ffe9
+HRX	equ	$ffeb
+HTX	equ	$ffeb
+BCR	equ	$fffe
+PCC	equ	$ffe1
+HCR	equ	$ffe8
+CRA	equ	$ffec
+CRB	equ	$ffed
+SSISR	equ	$ffee
+TX	equ	$ffef
+IPR	equ	$ffff
+RING	equ	$80		; X : the DAC's ring, 128 words (4 blocks, left and right : 3 blocks' time for a peak : each tick's)
+RINGM	equ	127
+INR	equ	$1000		; X : the writes' ring, 1024 words (external : P:$5000)
+WR_MAX	equ	32		; writes taken before a block ; 8 : a note's writes spread over blocks
+
+CH	equ	$10		; X : phase M, mask, gain M, phase C, mask, gain C (6 words) ; Y : inc M, wave M, conn, inc C, wave C (5)
+FBV	equ	$48		; X : feedback, its factor, per channel
+PREV	equ	$50		; Y : the modulator's last output, per channel
+OUTB	equ	$5a		; X : the block's samples
+V_LEV	equ	$6a		; X : variables
+V_R	equ	$6b
+V_CLK	equ	$6c
+V_TQ	equ	$6d
+V_TREM	equ	$6e
+V_VM	equ	$6f
+V_VSH	equ	$70
+V_VNEG	equ	$0		; (short address : jclr)
+V_VPOS	equ	$71
+V_WSE	equ	$72
+V_H	equ	$73
+V_D	equ	$74
+V_WP	equ	$75		; the DAC's ring : next word written
+V_RD	equ	$76		; the writes' ring : next word read
+V_WN	equ	$77
+V_TGL	equ	$78
+V_SR	equ	$7c		; (79-7b : opl_realtime.py) the speech's ring : next sample read, next written, the fraction of the read (23 bits)
+V_SW	equ	$7d
+V_SF	equ	$7e
+V_DK	equ	$7f		; the music's gain : down to DK_MIN while the speech plays (its ring not empty), back up after
+DK_MIN	equ	$400000		; half : the voices over the music (the music is near the DAC's range, the speech at half of it)
+DK_DN	equ	$40000		; per block : down in 16 blocks (10 ms)
+DK_UP	equ	$2aab		; per block : up in 384 blocks (250 ms)
+SPR	equ	$1400		; X : the speech's ring, 1024 words (external : P:$5400) ; its samples x 128, signed
+SSTEP	equ	3668913		; 10 752.7 Hz (the original's : 1 MHz / 93) / 24 585 Hz, << 23
+
+GAINT	equ	$1000		; external Y : the tables (gains : 1280, no limit needed on the attenuation)
+WAVES	equ	$1500		; (4 x 1024)
+DECAYT	equ	$2500
+ATTT	equ	$2540
+OPMAP	equ	$2580
+MULTT	equ	$25a0
+KSLT	equ	$25b0
+POW2T	equ	$25c0
+FBKT	equ	$25c8
+OPS	equ	$2600		; 18 operators, 32 words
+CHS	equ	$2840		; 9 channels, 32 words
+REGH	equ	$2a00		; by register : its handler
+REGP	equ	$2b00		; by register : its operator's or channel's words
+
+OPSZ	equ	32
+CHSZ	equ	32
+O_H	equ	0		; the update's address (fast part : O_H to O_AMK, in the order read)
+O_DEL	equ	1		; its delta : of the level, or attack's factor
+O_SLQ	equ	2		; sustain level << 16
+O_LEV	equ	3
+O_TLK	equ	4		; GAINT + TL x 4 + KSL
+O_AMK	equ	5		; tremolo : $800000 (mac by -1) or 0
+O_VIB	equ	6
+O_EGT	equ	7
+O_KSRO	equ	8		; word of the channel : ksv (2) or ksv >> 2 (3)
+O_MULT	equ	9
+O_R0	equ	10		; the rates, by stage : attack, decay, sustain (0 if EGT), release
+O_SUS	equ	12
+O_RR	equ	13
+O_TL4	equ	14
+O_KSLO	equ	15		; word of the channel : KSL, shifted
+O_WFB	equ	16		; its wave
+O_GEN	equ	17
+O_CHP	equ	18		; its channel's words
+O_YP	equ	19		; Y : its increment, then its wave
+O_PHP	equ	20		; X : its phase
+
+C_FNUM	equ	0
+C_BLOCK	equ	1
+C_KSV	equ	2
+C_KSL	equ	4		; 4 words : >> 8, >> 1, >> 2, >> 0
+C_KEY	equ	8
+C_K	equ	9		; feedback factor
+C_CONN	equ	10
+C_D	equ	11		; vibrato's range
+C_FD	equ	12		; ksv, KSL, range to compute again
+C_OPM	equ	13		; its modulator's words (the carrier's : OPSZ on)
+C_XK	equ	14		; X : its factor
+C_YC	equ	15		; Y : its connection
+C_B0	equ	16		; the last value of its B0 (the driver writes A0, B0 at every tick, 80 % of them the same)
+
+STEPQ	equ	8283		; the chip's steps per block, 8 bits of fraction : 16 x 49716 / 24585
+TQMAX	equ	3440640		; 210 << 14
+SCALE8	equ	4240896		; 16566 << 8
+LEVCL	equ	$1f8000		; the level's limit
+OUTK	equ	$6000		; the output's knee : 75 % of the DAC's range
+LEVMAX	equ	$1ff000
+
+	org	p:$0
+	jmp	begin
+	org	p:$10		; SSI : transmit (fast), with exception
+	movep	x:(r7)+,x:TX
+	nop
+	movep	x:(r7)+,x:TX
+	nop
+	org	p:$20		; host port : receive (fast)
+	movep	x:HRX,x:(r6)+
+	nop
+
+	org	p:$40
+; --- a block's samples ----------------------------------------------------------------------------------------------
+; 31 cycles a channel (conn 0), the same bits as the model : the operators' outputs added after their >> 15
+gen16	move	#>512,y1
+	move	#OUTB,r2
+	move	#2,n3
+	do	#16,g_end
+	clr	b	#<CH,r0
+	move	#<FBV,r3
+	move	#<CH,r4
+	move	#<PREV,r5
+	do	#9,c_end
+	move	x:(r0),x0	y:(r4)+,a	; modulator : phase, increment
+	add	x0,a		x:(r3)+,x1	; (its feedback)
+	move	a1,x0
+	mpy	x0,y1,a		x0,x:(r0)+	; index : phase >> 14
+	add	x1,a		x:(r0)+,x1	y:(r4)+,y0	; (the mask, its wave)
+	and	x1,a
+	add	y0,a
+	move	a1,r1
+	move	x:(r0)+,x1			; gain
+	move	y:(r1),x0
+	mpy	x0,x1,a		y:(r5),x0	; out ; the previous one
+	add	x0,a		x:(r3)-,x1	a,y0	; out + previous ; the factor ; out
+	move	a,x0
+	mpy	x0,x1,a
+	move	a,x:(r3)+n3	y0,y:(r5)+	; next feedback, previous
+	jclr	#0,y:(r4)+,cn0			; out : into the carrier, or the mix (conn)
+	add	y0,b
+	move	#0,y0
+cn0	move	x:(r0),x0	y:(r4)+,a	; carrier
+	add	x0,a
+	move	a1,x0
+	mpy	x0,y1,a		x0,x:(r0)+
+	add	y0,a		x:(r0)+,x1	y:(r4)+,y0
+	and	x1,a
+	add	y0,a
+	move	a1,r1
+	move	x:(r0)+,x1
+	move	y:(r1),x0
+	mpy	x0,x1,a
+	move	a1,x0
+	add	x0,b
+c_end
+	move	b1,x:(r2)+
+	nop
+g_end
+	rts
+
+; --- the update of the envelopes ------------------------------------------------------------------------------------
+eg_update
+	move	x:V_CLK,a		; the clock, the vibrato's position : (clock >> 18) & 7
+	move	#>STEPQ,x0
+	add	x0,a
+	move	a1,x:V_CLK
+	move	a1,x1
+	move	#>32,y1
+	mpy	x1,y1,a
+	move	#>7,x0
+	and	x0,a
+	move	a1,a			; (AND leaves the extension)
+	move	x:V_VPOS,x0
+	cmp	x0,a
+	jeq	eg_v3
+	jsr	eg_vib
+eg_v3	move	x:V_TQ,a		; the tremolo
+	move	#>STEPQ,x0
+	add	x0,a
+	move	#>TQMAX,x0
+	cmp	x0,a
+	jlt	eg_t1
+	sub	x0,a
+eg_t1	move	a1,x:V_TQ
+	move	a1,x0
+	move	#>512,x1		; pos = tq >> 14
+	mpy	x0,x1,a
+	move	a1,x0
+	move	#>105,x1
+	move	x0,a
+	cmp	x1,a
+	jlt	eg_t2
+	move	#>210,a
+	sub	x0,a
+eg_t2	lsr	a			; >> 4
+	lsr	a
+	lsr	a
+	lsr	a
+	move	a1,y0			; (kept for all the operators)
+	move	a1,x:V_TREM
+	move	#CH+2,r0		; its gain, every 3 words
+	move	#3,n0
+	move	#OPS,r3
+	move	#OPSZ-O_AMK-1,n3
+	move	#>2048,y1
+	move	#>LEVCL,b
+	do	#18,eg_end
+	move	y:(r3)+,r1		; its update
+	move	y:(r3)+,x1		; its delta
+	jmp	(r1)
+h_rel	move	y:(r3)+,x0		; (sustain, release)
+	move	y:(r3),a
+	add	x1,a
+	cmp	b,a
+	jge	ef_cl
+eg_gain	move	a,x0	a,y:(r3)+	; a : the level
+	mpy	x0,y1,a		y:(r3)+,x0	; level >> 12 ; GAINT + TL + KSL
+	add	x0,a		y:(r3)+,x0	; its tremolo
+	mac	-x0,y0,a	(r3)+n3
+	move	a1,r1
+	nop
+	move	y:(r1),x0
+	move	x0,x:(r0)+n0
+eg_end
+	rts
+ef_cl	move	#>LEVMAX,a
+	jmp	eg_gain
+h_hold	move	(r3)+			; (the level does not move)
+	move	y:(r3),a
+	jmp	eg_gain
+h_att	move	(r3)+			; attack : a factor of the level
+	move	y:(r3),x0
+	mpy	x0,x1,a
+	move	a1,x1
+	move	x0,a
+	sub	x1,a
+	move	#>4096,x0
+	cmp	x0,a
+	jge	eg_gain
+	clr	a			; its end : the decay, by h_slow next
+	move	#>1,x1
+	jmp	h_stage
+h_dec	move	y:(r3)+,x0		; decay : down to the sustain ?
+	move	y:(r3),a
+	add	x1,a
+	cmp	x0,a
+	jlt	hd_c
+	move	#>2,x1
+	jsr	h_st2
+hd_c	cmp	b,a
+	jge	ef_cl
+	jmp	eg_gain
+h_stage	jsr	h_st2			; x1 the new stage
+	jmp	eg_gain
+h_st2	move	#O_GEN-O_LEV,n1		; (r3 : O_LEV ; keeps a)
+	move	r3,r1
+	nop
+	move	x1,y:(r1+n1)
+	move	#$fffd,n1		; (O_H - O_LEV)
+	move	#>h_slow,x1
+	move	x1,y:(r1+n1)
+	rts
+
+; everything : the old update of an operator ; r3 at O_SLQ, r0 its gain ; the writes' and the stages' way back to the fast ones
+h_slow	move	(r3)+			; r3 : O_LEV
+	move	#O_CHP-O_LEV,n3
+	nop
+	move	y:(r3+n3),r5
+	move	y:(r3),x0
+	move	x0,x:V_LEV
+	move	#C_FD,n5
+	nop
+	move	y:(r5+n5),a
+	tst	a
+	jeq	sl_k
+	jsr	wr_freq
+sl_k	move	#O_GEN-O_LEV,n3
+	move	#C_KEY,n5
+	move	y:(r3+n3),b
+	move	y:(r5+n5),a
+	tst	a
+	jeq	sl_nok
+	move	#>3,x0			; key on, from the release : the attack
+	cmp	x0,b
+	jne	sl_gen
+	clr	b
+	move	#O_PHP-O_LEV,n3
+	clr	a
+	move	y:(r3+n3),r1
+	move	#O_R0-O_LEV,n3
+	move	a,x:(r1)
+	move	y:(r3+n3),a		; (attack rate 15 : at once)
+	move	#>15,x0
+	cmp	x0,a
+	jne	sl_gen
+	clr	a
+	move	a,x:V_LEV
+	jmp	sl_gen
+sl_nok	move	#>3,b
+sl_gen	move	b1,x0			; r
+	move	#>O_R0-O_LEV,a
+	add	x0,a
+	move	a1,n3
+	nop
+	move	y:(r3+n3),a
+	move	a1,x:V_R
+	asl	a			; rate : r << 2 + ksv (or ksv >> 2), at most 63
+	asl	a
+	move	#O_KSRO-O_LEV,n3
+	nop
+	move	y:(r3+n3),n5
+	nop
+	move	y:(r5+n5),x0
+	add	x0,a
+	move	#>63,x0
+	cmp	x0,a
+	tgt	x0,a
+	move	a1,x1
+	tst	b
+	jne	sl_dec
+	move	#>ATTT,a		; attack
+	add	x1,a
+	move	a1,r1
+	move	x:V_LEV,x0
+	move	y:(r1),x1
+	move	x:V_R,a
+	tst	a
+	jne	sa1
+	move	#0,x1
+sa1	move	x1,x:V_D
+	mpy	x0,x1,a
+	move	a1,x1
+	move	x0,a
+	sub	x1,a
+	move	#>h_att,x1
+	move	x1,x:V_H
+	move	#>4096,x0
+	cmp	x0,a
+	jge	sl_fin
+	clr	a
+	move	#>1,b
+	move	#>h_slow,x1
+	move	x1,x:V_H
+	jmp	sl_fin
+sl_dec	move	#>DECAYT,a
+	add	x1,a
+	move	a1,r1
+	nop
+	move	y:(r1),x1
+	move	x:V_R,a
+	tst	a
+	jne	sd1
+	move	#0,x1			; rate 0 : the level does not move
+	move	x1,x:V_D
+	move	#>h_hold,x1
+	move	x1,x:V_H
+	move	x:V_LEV,a
+	jmp	sl_fin
+sd1	move	x1,x:V_D
+	move	x:V_LEV,a
+	add	x1,a
+	move	#>h_rel,x1
+	move	x1,x:V_H
+	move	#>1,x0			; decay : down to the sustain ?
+	cmp	x0,b
+	jne	sd2
+	move	#>h_dec,x1
+	move	x1,x:V_H
+	move	#$ffff,n3		; (O_SLQ - O_LEV)
+	nop
+	move	y:(r3+n3),x0
+	cmp	x0,a
+	jlt	sd2
+	move	#>2,b
+	move	#>h_slow,x1
+	move	x1,x:V_H
+sd2	move	#>LEVCL,x0
+	cmp	x0,a
+	jlt	sl_fin
+	move	#>LEVMAX,a
+sl_fin	move	a,x:V_LEV		; a the level, b the stage
+	move	#O_GEN-O_LEV,n3
+	nop
+	move	b1,y:(r3+n3)
+	move	#$fffe,n3		; (O_DEL - O_LEV)
+	move	x:V_D,x0
+	move	x0,y:(r3+n3)
+	move	#$fffd,n3		; (O_H - O_LEV)
+	move	x:V_H,x0
+	move	x0,y:(r3+n3)
+	move	#O_TL4-O_LEV,n3		; the attenuation's constant part
+	nop
+	move	y:(r3+n3),a
+	move	#O_KSLO-O_LEV,n3
+	nop
+	move	y:(r3+n3),n5
+	nop
+	move	y:(r5+n5),x0
+	add	x0,a
+	move	#>GAINT,x0
+	add	x0,a
+	move	#O_TLK-O_LEV,n3
+	nop
+	move	a1,y:(r3+n3)
+	move	#O_YP-O_LEV,n3		; the wave
+	nop
+	move	y:(r3+n3),r4
+	move	#O_WFB-O_LEV,n3
+	move	#1,n4
+	move	y:(r3+n3),x0
+	move	x0,y:(r4+n4)
+	jmp	sl_tail
+
+; --- the writes : stored, the operators marked ; h_slow takes them at the next update, as the model ---------------------
+; a1 = register << 8 | value (not the stop)
+wr	move	a1,y0
+	move	#>$8000,x0
+	mpy	x0,y0,a			; a1 : the register
+	move	a1,n1
+	move	#REGH,r1
+	move	#>$ff,x0
+	move	y:(r1+n1),r3
+	move	#REGP,r1
+	move	y0,a
+	move	y:(r1+n1),r5
+	and	x0,a			; a1 : the value
+	jmp	(r3)
+end_int
+
+	org	p:$200
+; the end of h_slow (few accesses to external Y)
+sl_tail
+	move	y:(r5),a		; the increment
+	move	#O_VIB-O_LEV,n3
+	nop
+	move	y:(r3+n3),b
+	tst	b
+	jeq	sl_i1
+	move	#C_D,n5
+	nop
+	move	y:(r5+n5),b
+	move	x:V_VM,x0
+	and	x0,b
+	move	x:V_VSH,x0
+	rep	x0
+	lsr	b
+	jclr	#2,x:V_VNEG,sl_ip
+	sub	b,a
+	jmp	sl_i1
+sl_ip	add	b,a
+sl_i1	move	a1,x0			; (f << block) >> 1
+	move	#C_BLOCK,n5
+	nop
+	move	y:(r5+n5),a
+	move	#>POW2T,x1
+	add	x1,a
+	move	a1,r1
+	nop
+	move	y:(r1),x1
+	mpy	x0,x1,a			; (2 x f << block, in a0)
+	move	a0,x0
+	clr	a
+	move	x0,a1
+	lsr	a
+	lsr	a
+	move	a1,x0
+	move	#O_MULT-O_LEV,n3
+	nop
+	move	y:(r3+n3),x1		; (x mult) >> 1
+	mpy	x0,x1,a
+	move	a0,x0
+	clr	a
+	move	x0,a1
+	lsr	a
+	lsr	a
+	move	a1,x0
+	move	#>SCALE8,x1		; (x scale) >> 8
+	mpy	x0,x1,a
+	rep	#7
+	asl	a
+	move	a1,y:(r4)
+	move	#C_XK,n5		; the channel's factor, connection
+	nop
+	move	y:(r5+n5),r1
+	move	#C_K,n5
+	nop
+	move	y:(r5+n5),x0
+	move	x0,x:(r1)
+	move	#C_YC,n5
+	nop
+	move	y:(r5+n5),r1
+	move	#C_CONN,n5
+	nop
+	move	y:(r5+n5),x0
+	move	x0,y:(r1)
+	move	x:V_TREM,y0		; back to the fast ones' registers
+	move	#>2048,y1
+	move	#>LEVCL,b
+	move	#OPSZ-O_AMK-1,n3
+	move	x:V_LEV,a
+	jmp	eg_gain
+
+; the vibrato's position has changed (a1) : its range, the operators it moves
+eg_vib	move	a1,x:V_VPOS
+	move	a1,b
+	move	#>4,x0			; sign
+	and	x0,a
+	move	a1,x:V_VNEG
+	move	b1,a
+	move	#>3,x0
+	and	x0,a
+	move	a1,y0			; v & 3
+	move	#>1,x1
+	move	x1,x:V_VSH
+	tst	a
+	jne	ev_1
+	clr	a			; (v & 3 = 0 : no range)
+	move	a1,x:V_VM
+	jmp	ev_3
+ev_1	move	#>$ffffff,x1
+	move	x1,x:V_VM
+	move	#>1,x0
+	move	y0,a
+	and	x0,a
+	tst	a
+	jeq	ev_3
+	move	#>2,x0			; (odd : a quarter, even : a half)
+	move	x0,x:V_VSH
+ev_3	move	#OPS,r3
+	move	#OPSZ,n3
+	move	#OPS+O_VIB,r4
+	move	#OPSZ,n4
+	move	#>h_slow,x0
+	do	#18,ev_end
+	move	y:(r4)+n4,a
+	tst	a
+	jeq	ev_n
+	move	x0,y:(r3)
+ev_n	move	(r3)+n3
+	nop				; (no jump onto a loop's last instruction)
+ev_end
+	rts
+
+; the writes' handlers ; the dispatch (wr) is in internal P
+wr_x	rts
+wr_01	move	#>$20,x0		; the waveforms' enable
+	and	x0,a
+	move	a1,x:V_WSE
+	rts
+wr20	move	#>h_slow,x0		; am, vib, egt, ksr, mult
+	move	x0,y:(r5)
+	move	a1,b
+	move	#O_AMK,n5
+	move	#>$80,x0
+	move	(r5)+n5
+	and	x0,a
+	jeq	wr20a
+	move	#>$800000,a
+wr20a	move	a1,y:(r5)+
+	move	b1,a
+	move	#>$40,x0
+	and	x0,a
+	move	a1,y:(r5)+
+	move	b1,a
+	move	#>$20,x0
+	and	x0,a
+	move	a1,y:(r5)+
+	move	b1,a
+	move	#>$10,x0
+	and	x0,a
+	jeq	wr20b
+	move	#>2,a
+	jmp	wr20c
+wr20b	move	#>3,a
+wr20c	move	a1,y:(r5)+
+	move	b1,a
+	move	#>15,x0
+	and	x0,a
+	move	#>MULTT,x0
+	add	x0,a
+	move	a1,r1
+	nop
+	move	y:(r1),x0
+	move	x0,y:(r5)+
+wr_sus	move	#O_RR-O_R0,n5		; r5 : O_R0 ; the sustain's rate : 0 if EGT
+	nop
+	move	y:(r5+n5),b
+	move	#O_EGT-O_R0,n5
+	nop
+	move	y:(r5+n5),a
+	tst	a
+	jeq	wr_s1
+	clr	b
+wr_s1	move	#O_SUS-O_R0,n5
+	nop
+	move	b1,y:(r5+n5)
+	rts
+wr40	move	#>h_slow,x0		; KSL, TL
+	move	x0,y:(r5)
+	move	a1,b
+	move	#O_TL4,n5
+	move	#>$3f,x0
+	move	(r5)+n5
+	and	x0,a
+	asl	a
+	asl	a
+	move	a1,y:(r5)+
+	move	b1,a
+	rep	#6
+	lsr	a
+	move	#>C_KSL,x0
+	add	x0,a
+	move	a1,y:(r5)
+	rts
+wr60	move	#>h_slow,x0		; AR, DR
+	move	x0,y:(r5)
+	move	a1,b
+	move	#O_R0,n5
+	rep	#4
+	lsr	a
+	move	(r5)+n5
+	move	a1,y:(r5)+
+	move	b1,a
+	move	#>15,x0
+	and	x0,a
+	move	a1,y:(r5)
+	rts
+wr80	move	#>h_slow,x0		; SL, RR
+	move	x0,y:(r5)
+	move	a1,b
+	rep	#4
+	lsr	a
+	move	#>15,x0
+	cmp	x0,a
+	jne	wr80a
+	move	#>31,a
+wr80a	rep	#16
+	asl	a
+	move	#O_SLQ,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	b1,a
+	move	#>15,x0
+	and	x0,a
+	move	#O_RR,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	#O_R0,n5
+	nop
+	move	(r5)+n5
+	jmp	wr_sus
+wre0	move	a1,b			; its wave
+	move	x:V_WSE,a
+	tst	a
+	jeq	wr_x
+	move	#>h_slow,x0
+	move	x0,y:(r5)
+	move	b1,a
+	move	#>3,x0
+	and	x0,a
+	rep	#10
+	asl	a
+	move	#>WAVES,x0
+	add	x0,a
+	move	#O_WFB,n5
+	nop
+	move	a1,y:(r5+n5)
+	rts
+wr_a0	move	a1,x1			; F-number's low bits ; the same : nothing to do
+	move	y:(r5),a
+	move	#>$ff,x0
+	move	a1,b
+	and	x0,b
+	cmp	x1,b
+	jeq	wr_x
+	move	#>$300,x0
+	and	x0,a
+	or	x1,a
+	move	a1,y:(r5)
+	jmp	wr_mark
+wr_b0	move	#C_B0,n5		; high bits, block, key ; the same : nothing to do
+	move	a1,y0
+	move	y:(r5+n5),x0
+	cmp	x0,a
+	jeq	wr_x
+	move	y0,y:(r5+n5)
+	move	y:(r5),a
+	move	#>$ff,x0
+	and	x0,a
+	move	a1,b
+	move	y0,a
+	move	#>3,x0
+	and	x0,a
+	rep	#8
+	asl	a
+	move	a1,x0
+	move	b1,a
+	or	x0,a
+	move	a1,y:(r5)
+	move	y0,a
+	rep	#2
+	lsr	a
+	move	#>7,x0
+	and	x0,a
+	move	#C_BLOCK,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	y0,a
+	rep	#5
+	lsr	a
+	move	#>1,x0
+	and	x0,a
+	move	#C_KEY,n5
+	nop
+	move	a1,y:(r5+n5)
+wr_mark	move	#C_FD,n5		; ksv, KSL, range to compute again
+	move	#>1,x0
+	move	x0,y:(r5+n5)
+wr_mk2	move	#C_OPM,n5		; its operators
+	nop
+	move	y:(r5+n5),r3
+	move	#OPSZ,n3
+	move	#>h_slow,x0
+	move	x0,y:(r3)+n3
+	move	x0,y:(r3)
+	rts
+wr_c0	move	a1,b			; feedback, connection
+	move	#>1,x0
+	and	x0,a
+	move	#C_CONN,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	b1,a
+	lsr	a
+	move	#>7,x0
+	and	x0,a
+	move	#>FBKT,x0
+	add	x0,a
+	move	a1,r1
+	move	#C_K,n5
+	move	y:(r1),x0
+	move	x0,y:(r5+n5)
+	jmp	wr_mk2
+; ksv, KSL, the vibrato's range of channel r5 (keeps r3)
+wr_freq	move	y:(r5),b
+	move	#C_BLOCK,n5
+	nop
+	move	y:(r5+n5),a
+	asl	a
+	move	a1,x1
+	move	b1,a
+	rep	#9
+	lsr	a
+	move	#>1,x0
+	and	x0,a
+	or	x1,a
+	move	#C_KSV,n5
+	nop
+	move	a1,y:(r5+n5)
+	lsr	a
+	lsr	a
+	move	#C_KSV+1,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	b1,a
+	rep	#7
+	lsr	a
+	move	#>7,x0
+	and	x0,a
+	move	#C_D,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	b1,a
+	rep	#6
+	lsr	a
+	move	#>KSLT,x0
+	add	x0,a
+	move	a1,r1
+	nop
+	move	y:(r1),a
+	asl	a
+	asl	a
+	move	a1,b
+	move	#C_BLOCK,n5
+	nop
+	move	y:(r5+n5),x0
+	move	#>8,a
+	sub	x0,a
+	rep	#5
+	asl	a
+	move	a1,x0
+	sub	x0,b
+	jge	wr_f1
+	clr	b
+wr_f1	move	b1,a
+	rep	#8
+	lsr	a
+	move	#C_KSL,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	b1,a
+	lsr	a
+	move	#C_KSL+1,n5
+	nop
+	move	a1,y:(r5+n5)
+	lsr	a
+	move	#C_KSL+2,n5
+	nop
+	move	a1,y:(r5+n5)
+	move	#C_KSL+3,n5
+	nop
+	move	b1,y:(r5+n5)
+	move	#C_FD,n5
+	clr	a
+	move	a,y:(r5+n5)
+	rts
+; --- main ---------------------------------------------------------------------------------------------------------------
+read1	jclr	#0,x:HSR,read1
+	movep	x:HRX,a
+	rts
+send1	jclr	#1,x:HSR,send1
+	movep	a,x:HTX
+	rts
+begin	movep	#0,x:BCR
+	movep	#1,x:PBC
+	clr	a			; (the real DSP's memory is not cleared)
+	move	#0,r0
+	move	#0,r4
+	do	#$100,i_1
+	move	a,x:(r0)+
+	move	a,y:(r4)+
+i_1	move	#OPS,r4
+	nop
+	do	#$400,i_2
+	move	a,y:(r4)+
+	nop
+i_2	move	#>$ffffff,x0		; (a first position of the vibrato)
+	move	x0,x:V_VPOS
+	move	#CH,r0			; the masks
+	move	#>$3ff,x0
+	move	#3,n0
+	do	#18,i_3
+	move	(r0)+
+	move	x0,x:(r0)+n0
+	move	(r0)-
+i_3	move	#OPS,r3			; operators, channels : level at its end, release, mult 1...
+	move	#CHS,r5
+	move	#>CH,y0			; its phase
+	move	#>CH,y1			; its increment
+	move	#OPSZ,n3
+	do	#9,i_5
+	move	r3,x0
+	move	#C_OPM,n5
+	nop
+	move	x0,y:(r5+n5)
+	move	y1,a			; its connection : Y 2 on
+	move	#>2,x0
+	add	x0,a
+	move	#C_YC,n5
+	nop
+	move	a1,y:(r5+n5)
+	jsr	i_op			; modulator
+	move	y0,a			; its phase, increment : 3 on
+	move	#>3,x0
+	add	x0,a
+	move	a1,y0
+	move	y1,a
+	add	x0,a
+	move	a1,y1
+	jsr	i_op			; carrier
+	move	y0,a			; next channel : 3, 2 on
+	move	#>3,x0
+	add	x0,a
+	move	a1,y0
+	move	y1,a
+	move	#>2,x0
+	add	x0,a
+	move	a1,y1
+	move	r5,a
+	move	#>CHSZ,x0
+	add	x0,a
+	move	a1,r5
+	nop
+i_5	move	#CHS+C_XK,r5		; the factors' addresses
+	move	#FBV+1,r0
+	move	#CHSZ,n5
+	move	#2,n0
+	do	#9,i_6
+	move	r0,x0
+	move	x0,y:(r5)+n5
+	move	(r0)+n0
+	nop
+i_6	jmp	loop
+i_op	move	r3,r4			; r3 : one operator's words -> the next's ; y0 phase, y1 increment, r5 channel
+	move	#O_H,n4
+	move	#>h_slow,x0
+	move	x0,y:(r4+n4)
+	move	#O_LEV,n4
+	move	#>LEVMAX,x0
+	move	x0,y:(r4+n4)
+	move	#O_GEN,n4
+	move	#>3,x0
+	move	x0,y:(r4+n4)
+	move	#O_KSRO,n4
+	nop
+	move	x0,y:(r4+n4)
+	move	#O_KSLO,n4
+	move	#>C_KSL,x0
+	move	x0,y:(r4+n4)
+	move	#O_MULT,n4
+	move	#>1,x0			; (MULT's 0 : the chip's half)
+	move	x0,y:(r4+n4)
+	move	#O_WFB,n4
+	move	#>WAVES,x0
+	move	x0,y:(r4+n4)
+	move	#O_CHP,n4
+	move	r5,x0
+	move	x0,y:(r4+n4)
+	move	#O_PHP,n4
+	nop
+	move	y0,y:(r4+n4)
+	move	#O_YP,n4
+	nop
+	move	y1,y:(r4+n4)
+	move	(r3)+n3
+	rts
+; the tables by register, from OPMAP
+rg_build
+	clr	a
+	move	#REGP,r4
+	move	#REGH,r5
+	move	#>wr_x,x0
+	do	#256,g_1
+	move	a,y:(r4)+
+	move	x0,y:(r5)+
+g_1	move	#REGH+1,r5
+	move	#>wr_01,x0
+	move	x0,y:(r5)
+	move	#>$20,x1
+	move	#>wr20,y0
+	jsr	rg_fam
+	move	#>$40,x1
+	move	#>wr40,y0
+	jsr	rg_fam
+	move	#>$60,x1
+	move	#>wr60,y0
+	jsr	rg_fam
+	move	#>$80,x1
+	move	#>wr80,y0
+	jsr	rg_fam
+	move	#>$e0,x1
+	move	#>wre0,y0
+	jsr	rg_fam
+	move	#>$a0,x1
+	move	#>wr_a0,y0
+	jsr	rg_ch
+	move	#>$b0,x1
+	move	#>wr_b0,y0
+	jsr	rg_ch
+	move	#>$c0,x1
+	move	#>wr_c0,y0
+	jmp	rg_ch
+; registers x1 + 0 to 31 : handler y0, its operator's words
+rg_fam	move	#OPMAP,r1
+	move	x1,a
+	move	#>REGH,x0
+	add	x0,a
+	move	a1,r5
+	move	x1,a
+	move	#>REGP,x0
+	add	x0,a
+	move	a1,r4
+	do	#32,g_2
+	move	y:(r1)+,a
+	tst	a
+	jmi	g_3
+	move	y0,y:(r5)
+	move	a1,x0			; x OPSZ : 2 x x x 16, in a0
+	move	#>16,y1
+	mpy	x0,y1,a
+	move	a0,x0
+	clr	a
+	move	x0,a1
+	move	#>OPS,x0
+	add	x0,a
+	move	a1,y:(r4)
+g_3	move	(r4)+
+	move	(r5)+
+	nop
+g_2	rts
+; registers x1 + 0 to 8 : handler y0, its channel's words
+rg_ch	move	#CHS,r1
+	move	#CHSZ,n1
+	move	x1,a
+	move	#>REGH,x0
+	add	x0,a
+	move	a1,r5
+	move	x1,a
+	move	#>REGP,x0
+	add	x0,a
+	move	a1,r4
+	do	#9,g_4
+	move	y0,y:(r5)+
+	move	r1,x0
+	move	x0,y:(r4)+
+	move	(r1)+n1
+	nop
+g_4	rts
+loop	jsr	read1
+	move	#>1,x0
+	cmp	x0,a
+	jeq	c_tab
+	move	#>2,x0
+	cmp	x0,a
+	jeq	c_wr
+	move	#>3,x0
+	cmp	x0,a
+	jeq	c_blk
+	move	#>4,x0
+	cmp	x0,a
+	jeq	c_ben
+	move	#>5,x0
+	cmp	x0,a
+	jeq	c_run
+	move	#>6,x0
+	cmp	x0,a
+	jeq	c_bew
+	jmp	loop
+c_wr	jsr	read1
+	jsr	wr
+	jmp	loop
+c_blk	jsr	eg_update
+	jsr	gen16
+	move	#OUTB,r2
+	nop
+	do	#16,c_b1
+	move	x:(r2)+,a
+	jsr	send1
+	nop
+c_b1	jmp	loop
+c_ben	jsr	read1
+	move	a1,x0
+	do	x0,c_b2
+	jsr	eg_update
+	jsr	gen16
+	nop
+c_b2	move	#>$55,a
+	jsr	send1
+	jmp	loop
+c_bew	jsr	read1			; the worst block
+	move	a1,x0
+	do	x0,c_w4
+	move	x:V_TGL,a		; the keys, frequencies of the 9 channels, another value each block
+	move	#>1,x0
+	eor	x0,a
+	move	a1,x:V_TGL
+	move	#>$b02a,x0
+	or	x0,a
+	move	a1,y0
+	do	#9,c_w1
+	move	y0,a
+	move	y0,x:V_WN
+	jsr	wr
+	move	x:V_WN,a
+	move	#>$100,x0
+	add	x0,a
+	move	a1,y0
+	nop
+c_w1	move	#>$20f1,y0		; the rest : am, vib, egt, ksr, mult (its longest)
+	do	#WR_MAX-9,c_w2
+	move	y0,a
+	move	y0,x:V_WN
+	jsr	wr
+	move	x:V_WN,y0
+	nop
+c_w2	jsr	eg_update
+	jsr	gen16
+	nop
+c_w4	move	#>$55,a
+	jsr	send1
+	jmp	loop
+c_tab	move	#GAINT,r4		; the tables : up to the operators' words
+	nop
+	move	#>OPS-GAINT,x0
+	do	x0,c_t1
+	jsr	read1
+	move	a1,y:(r4)+
+	nop
+c_t1	jsr	rg_build
+	jmp	loop
+
+; --- the sound ---------------------------------------------------------------------------------------------------------
+c_run	ori	#3,mr
+	move	#RING,r7
+	movec	#RINGM,m7
+	move	#INR,r6
+	movec	#1023,m6
+	move	#>INR,x0
+	move	x0,x:V_RD
+	move	#>RING,x0
+	move	x0,x:V_WP
+	move	#>SPR,x0
+	move	x0,x:V_SR
+	move	x0,x:V_SW
+	clr	a
+	move	a,x:V_SF
+	move	#>$7fffff,x0
+	move	x0,x:V_DK
+	movep	#$1f8,x:PCC
+	movep	#$4100,x:CRA		; 16-bit words, 2 per frame
+	movep	#$1800,x:CRB		; transmit, network mode
+r_sync	jclr	#6,x:SSISR,r_sync	; on the frame : the first word goes in slot 1 (right) : the ring's last
+	jclr	#2,x:SSISR,r_sync
+	move	#RING+RINGM,r7
+	movep	#$3800,x:IPR		; SSI level 2, host port level 1
+	movep	#$5800,x:CRB		; + transmit interrupt
+	bset	#0,x:HCR		; HRIE
+	andi	#$fc,mr
+r_loop	move	x:V_RD,r2		; the writes waiting : r2 in their ring
+	movec	#1023,m2
+	move	#>WR_MAX,x0
+	move	x0,x:V_WN
+r_wr	move	r6,x0
+	move	r2,a
+	cmp	x0,a
+	jeq	r_room
+	move	x:(r2)+,a
+	move	#>$ffffff,x0		; (the stop)
+	cmp	x0,a
+	jeq	r_stop
+	tst	a			; $800000 + a byte : a sample of the speech
+	jlt	r_sp
+	jsr	wr
+	move	x:V_WN,a
+	move	#>1,x0
+	sub	x0,a
+	move	a1,x:V_WN
+	jne	r_wr
+	jmp	r_room		; (WR_MAX writes taken : the block ; without it, into r_sp : a click of 16 384)
+r_sp	move	#>$ff,x0		; into the speech's ring : (byte - 128) x 128
+	and	x0,a
+	move	a1,a
+	move	#>128,x0
+	sub	x0,a
+	rep	#7
+	asl	a
+	move	x:V_SW,r3
+	movec	#1023,m3
+	nop
+	move	a1,x:(r3)+
+	movec	#$ffff,m3
+	move	r3,x:V_SW
+	jmp	r_wr
+r_room	movec	#$ffff,m2
+	move	r2,x:V_RD
+r_rm2	move	r7,a			; room for a block ? (r7 - write) & RINGM >= 32
+	move	x:V_WP,x0
+	sub	x0,a
+	move	#>RINGM,x0
+	and	x0,a
+	move	a1,a			; (AND leaves the extension of the subtraction's sign)
+	move	#>32,x0
+	cmp	x0,a
+	jlt	r_rm2
+	jsr	eg_update
+	jsr	gen16
+	move	x:V_SR,a		; the music ducked while the speech plays ; untouched at full gain (the model's samples)
+	move	x:V_SW,x0
+	cmp	x0,a
+	move	x:V_DK,a
+	jeq	r_dk1
+	move	#>DK_DN,x0
+	sub	x0,a
+	move	#>DK_MIN,x0
+	cmp	x0,a
+	jge	r_dk2
+	move	x0,a
+	jmp	r_dk2
+r_dk1	move	#>DK_UP,x0
+	add	x0,a
+	move	#>$7fffff,x0
+	cmp	x0,a
+	jle	r_dk2
+	move	x0,a
+r_dk2	move	a1,x:V_DK
+	move	#>$7fffff,x0
+	cmp	x0,a
+	jeq	r_dk4
+	move	a1,y0
+	move	#OUTB,r2
+	do	#16,r_dk3
+	move	x:(r2),x0
+	mpyr	x0,y0,a
+	move	a,x:(r2)+
+r_dk3
+r_dk4	move	#OUTB,r2		; into the ring : x 3, above OUTK 1/8 of the rest (the music is far under the DAC's
+	move	x:V_WP,r1		;  range, its loudest peaks near it : opl2.output, docs/decisions.md 2026-11-07),
+	movec	#RINGM,m1		;  16 bits on top, saturated, left and right
+	move	#>OUTK,y1
+	move	x:V_SR,r4		; the speech : its ring, its fraction, its step
+	movec	#1023,m4
+	move	x:V_SF,x1
+	move	#>SSTEP,y0
+	do	#16,r_c1
+	move	x:(r2)+,b
+	tfr	b,a
+	asl	b
+	add	a,b
+	tfr	b,a
+	abs	a
+	cmp	y1,a
+	jlt	r_c2
+	sub	y1,a
+	rep	#3
+	asr	a
+	add	y1,a
+	tst	b
+	jge	r_c3
+	neg	a
+r_c3	tfr	a,b
+r_c2	move	r4,a			; the speech's sample added, if there is one ; the next one in 10 752.7 Hz
+	move	x:V_SW,x0
+	cmp	x0,a
+	jeq	r_c4
+	move	x:(r4),x0
+	add	x0,b
+	move	x1,a
+	add	y0,a
+	move	a1,x1
+	bclr	#23,x1
+	jcc	r_c4
+	move	(r4)+
+r_c4	rep	#8
+	asl	b
+	move	b,x0
+	move	x0,x:(r1)+
+	move	x0,x:(r1)+
+	nop
+r_c1	move	r1,x0
+	movec	#$ffff,m1
+	move	r4,x:V_SR
+	movec	#$ffff,m4
+	move	x1,x:V_SF
+	move	x0,x:V_WP
+	jmp	r_loop
+r_stop	ori	#3,mr			; silence, the program waits for its reset
+	bclr	#0,x:HCR
+	movep	#0,x:IPR
+	movep	#$1800,x:CRB
+	clr	a
+r_s1	jclr	#6,x:SSISR,r_s1
+	movep	a,x:TX
+	jmp	r_s1

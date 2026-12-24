@@ -1,0 +1,51 @@
+# the menus from the title to the room (scripts/campaign.sh -t)
+menu 200 shot 1
+menu 10 click 160 137
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+menu 100 shot 2
+menu 4 key c
+menu 40 shot 3
+menu 4 text chris
+menu 20 shot 4
+menu 4 key enter
+menu 20 text blair
+menu 4 key enter
+menu 20 text maverick
+menu 20 shot 5
+menu 4 key enter
+menu 100 shot 6
+menu 4 at 280 100
+menu 40 shot 7
+menu 4 at 20 110
+menu 40 shot 8
+menu 4 at 85 90
+menu 40 shot 9
+menu 4 click 20 110
+menu 40 shot 10
+menu 4 key l
+menu 40 shot 16
+menu 4 key esc
+menu 40 key s
+menu 40 shot 11
+menu 4 key 2
+menu 40 shot 12
+menu 4 text first
+menu 4 key enter
+menu 40 shot 13
+menu 4 key l
+menu 40 shot 14
+menu 4 key esc
+menu 40 key esc
+menu 100 shot 15
+menu 10 end

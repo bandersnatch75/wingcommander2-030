@@ -1,0 +1,26 @@
+# mission1.txt, then the player shoots, launches, burns : the flight's sounds (check_music.py -a, check_adlib.py)
+700 key esc
+800 key esc
+1700 click 160 137
++600 until options.v00 esc 200
++60 key c
++80 text chris
++4 key enter
++60 text blair
++4 key enter
++60 text maverick
++4 key enter
++180 click 158 100
++150 until pcship.v00 esc 150
++200 key space 120
++200 key g 4
++30 key space 120
++150 key enter 8
++60 key tab 120
++200 key enter 8
++30 key w 4
++30 key t 4
++30 key l 4
++100 key a 6
++400 key space 200
++300 key space 300

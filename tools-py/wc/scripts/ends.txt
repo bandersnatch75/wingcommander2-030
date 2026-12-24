@@ -1,0 +1,42 @@
+# a new game, then two missions, the scenes skipped (scripts/campaign.sh -t, MISSIONS="010 011", OPTS=-DNO_INTRO=1)
+menu 100 click 160 137
+menu 100 key c
+menu 40 text chris
+menu 4 key enter
+menu 20 text blair
+menu 4 key enter
+menu 20 text maverick
+menu 4 key enter
+menu 100 shot 1
+menu 4 key enter
+scene 400 shot 2
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+menu 60 shot 3
+menu 100 click 240 170
+scene 200 shot 4
+scene 300 shot 5
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+scene 60 key esc
+menu 60 shot 6
+menu 10 end

@@ -1,0 +1,19 @@
+# the transfer of a WC1 pilot (scripts/transfer_test.sh : OPTS=-DNO_INTRO=1, WC1\SAVEGAME.WLD a made-up file : transfer.py wld)
+menu 200 shot 1
+menu 10 click 160 137
+menu 100 shot 2
+menu 4 key t
+menu 40 shot 3
+menu 4 key w
+menu 40 shot 4
+menu 4 text wc1
+menu 20 shot 5
+menu 4 key enter
+menu 40 shot 6
+menu 4 click 100 44
+menu 40 shot 7
+menu 4 text chris
+menu 20 shot 8
+menu 4 key enter
+menu 200 shot 9
+menu 4 end

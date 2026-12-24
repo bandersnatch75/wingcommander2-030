@@ -1,0 +1,16 @@
+# From the launch of WC2.EXE to the first flight of the campaign (bench.py -s ; ticks of 60 Hz) : intro
+# skipped, new game, the introduction's scenes skipped, a new pilot, the ready room, "Fly mission" (Ferret).
+700 key esc
+800 key esc
+1700 click 160 137             # Start New Game
++600 until options.v00 esc 200 # the introduction's scenes, up to the personnel database
++60 key c                      # [C]reate a new personnel file
++80 text chris
++4 key enter
++60 text blair
++4 key enter
++60 text maverick
++4 key enter
++180 click 158 100             # ready room : Fly mission
++150 until pcship.v00 esc 150  # Stardate, loading
++200                           # in flight
