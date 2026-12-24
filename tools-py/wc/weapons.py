@@ -745,11 +745,16 @@ def trigger(m):
 
 
 def missile_key(m):
-    """Return (0x6ac9)."""
+    """Return (0x6ac9) ; the missile camera on (46DA, F8) : the missile followed (view 7, views.py)."""
     if m.w(MISSILES) == -1 or m.w(MISSILE) != -1:
         return
     s = fire_missile(m, 0)
     m.sw(MISSILE, -1 if s != -1 and m.w(W641E + 2 * s) == 0x14 else s)
+    if s != -1 and m.w(W641E + 2 * s) == 0x14:
+        return
+    if m.w(0x46DA) == 1 and m.w(MISSILE) != -1:
+        import loop
+        loop.change_view(m, 7, m16(m.w(MISSILE)))
 
 
 def weapon_key(m, k):

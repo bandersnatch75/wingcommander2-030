@@ -439,7 +439,7 @@ def script(steps, seed):
         shift = max(0, shift - 1) or (20 if rnd.random() < 0.01 else 0)
         if rnd.random() < 0.15 and len(held) < 4:
             held[rnd.choice(list(KEYS.values()) + [0x31, 0x14, 0x14, 0x26, 0x39, 0x39, 0x39, 0x39, 0x1C, 0x1C, 0x22, 0x11]
-                            + VC_KEYS + [0x3F, 0x40, 0x41, 0x43])] = rnd.randint(1, 15)     # (F5, F6, F7, F9 : views.py)
+                            + VC_KEYS + [0x3F, 0x40, 0x41, 0x42, 0x43])] = rnd.randint(1, 15)     # (F5-F9 : views.py)
         out.append((0x60 if shift else 0, sorted(held)))
     return out
 

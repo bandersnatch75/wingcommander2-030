@@ -1772,7 +1772,7 @@ w_trigger:
 	clr.b	$46bf(a5)
 	move.w	#3,$46ae(a5)
 .f:	rts
-; Return (0x6ac9) : the missile chosen.
+; Return (0x6ac9) : the missile chosen ; the missile camera on (F8) : followed (view 7, views.i).
 w_missile_key:
 	cmp.w	#-1,G_MISSILES(a5)
 	beq.s	.f
@@ -1784,8 +1784,15 @@ w_missile_key:
 	bmi.s	.p
 	cmp.w	#$14,O_W641E(a5,d0.w*2)
 	bne.s	.p
-	moveq	#-1,d0
+	move.w	#-1,G_MISSILE(a5)
+	rts
 .p:	move.w	d0,G_MISSILE(a5)
+	bmi.s	.f
+	cmp.w	#$0100,$46da(a5)	; (the missile camera on, F8 : 46DA = 1, the PC's order ; the missile followed, view 7)
+	bne.s	.f
+	move.w	d0,d1
+	moveq	#7,d0
+	bra	change_seen
 .f:	rts
 ; d0.w = PC code of G or W (0x6bb7, 0x6c81) : next gun, next missile, if the weapons screen is the one shown.
 w_weapon_key:

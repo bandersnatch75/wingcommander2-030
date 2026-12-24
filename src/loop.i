@@ -410,10 +410,8 @@ keys_step:
 	cmp.b	#$12,d0			; Ctrl+E : the ejection (eject.i)
 	beq	ej_key
 .r:	rts
-.out:	cmp.b	#$41,d0			; F5, F6, F7, F9 : the views from outside (views.i ; d1 : F9 once)
-	bls.s	.o1
-	cmp.b	#$43,d0
-	bne	.f
+.out:	cmp.b	#$43,d0			; F5, F6, F7, F8, F9 : the views from outside (views.i ; d1 : F8 and F9 once)
+	bhi	.f
 .o1:	moveq	#0,d1
 	tst.w	d7
 	bne.s	.o2
@@ -535,6 +533,8 @@ camera:
 	beq	.chase
 	cmp.w	#8,d0
 	beq	v_at_target		; (8 : at the target, views.i)
+	cmp.w	#7,d0
+	beq	v_missile_camera	; (7 : the player's missile, views.i)
 	cmp.w	#15,d0
 	bne.s	.nw
 	moveq	#0,d0			; (15 : the wing, 0x2b6c0(0))
@@ -612,7 +612,11 @@ change_seen:
 	bne	.f
 	move.w	d0,G_VIEW(a5)
 	rts
-.c:	cmp.w	#1,$90c7(a5)
+.c:	cmp.w	#7,d0			; (7, the missile camera : a missile of the player)
+	bne.s	.c7
+	cmp.w	#-1,G_MISSILE(a5)
+	beq	.f
+.c7:	cmp.w	#1,$90c7(a5)
 	bne.s	.t
 	movem.w	d0-d1,-(sp)
 	bsr	j_turret_off
@@ -658,7 +662,10 @@ change_seen:
 	cmp.w	#5,(sp)			; (5 : the camera behind the object looked at first, 0x48770)
 	bne.s	.n5
 	bsr	de_chase_start
-.n5:	cmp.w	#8,(sp)			; (8 : the player's axes, still, 0x48890)
+.n5:	cmp.w	#7,(sp)			; (7 : the camera beside the player's missile, 0x487f2)
+	bne.s	.n7
+	bsr	v_missile_start
+.n7:	cmp.w	#8,(sp)			; (8 : the player's axes, still, 0x48890)
 	bne.s	.cam
 	moveq	#0,d0
 	moveq	#CAM,d1

@@ -198,7 +198,7 @@ VIEWS = {0x3B: 0, 0x3C: 2, 0x3D: 1, 0x3E: 3}       # F1 front, F2 left, F3 right
 
 def keys(m, ev, alt=False, ctrl=False):
     """0x6658, the keys that fly and shoot : stick, views F1-F4, + and -, Backspace (stop), Tab and keypad * (afterburner),
-    Space (guns), Return (missile), G and W (next gun, next missile), Ctrl+E (ejection : eject.py), F5 F6 F7 F9 (views.py). The others (targets, radio, screens of the cockpit,
+    Space (guns), Return (missile), G and W (next gun, next missile), Ctrl+E (ejection : eject.py), F5 F6 F7 F8 F9 (views.py). The others (targets, radio, screens of the cockpit,
     pause) : left out."""
     m.sb(0xA319, 1)
     m.sb(0xA318, 1)
@@ -224,7 +224,7 @@ def keys(m, ev, alt=False, ctrl=False):
     elif k == 0x12 and new:                             # (0x675b : Ctrl+E, the ejection)
         import eject
         eject.key(m)
-    elif k in (0x3F, 0x40, 0x41, 0x43):                 # (F5, F6, F7, F9 : the views from outside, views.py)
+    elif k in (0x3F, 0x40, 0x41, 0x42, 0x43):           # (F5, F6, F7, F8, F9 : the views from outside, views.py)
         import views
         views.key(m, k, new)
 
@@ -263,7 +263,7 @@ def energy(m, i):
 
 def camera(m):
     """0x47a0e, the views from the cockpit : 0 front, 1 right, 2 left, 3 rear : axes, speed and position of object 67.
-    (Views from outside : 13 the jump's, 5 chasing an object (F5, F9 ; the death's), 10 the death's, 8 the target (F7), 15 the wing (F6) ;
+    (Views from outside : 13 the jump's, 5 chasing an object (F5, F9 ; the death's), 10 the death's, 8 the target (F7), 15 the wing (F6), 7 the missile (F8) ;
     the others left out : views.py.)"""
     if m.w(0x7D50):
         return
@@ -276,6 +276,10 @@ def camera(m):
     if view == 5:                                           # (0x47a32 : chasing the player, the death's)
         import death
         death.chase(m)
+        return
+    if view == 7:                                           # (0x47ddc : the player's missile)
+        import views
+        views.missile_camera(m)
         return
     if view == 8:                                           # (0x47f2e : beside the player, at his target ; none : the front view)
         import views
@@ -448,7 +452,8 @@ def cockpit(m, n):
 def change_view(m, view, seen=0):
     """0x48451(view, seen) : nothing if it is already this one (view 5 again : the slow camera on or off, 938B) ; the object the
     views from outside look at (43C7) ; nearest distance = its radius, 10 at least (seen -1 : 10). (Image of the cockpit : asked of
-    the display.) Views 0-3 (the cockpit's), 5 (chasing 43C7), 8 (beside the player at his target), 10 (the death's), 15 (the wing)."""
+    the display.) Views 0-3 (the cockpit's), 5 (chasing 43C7), 7 (the player's missile), 8 (beside the player at his target), 10 (the
+    death's), 15 (the wing)."""
     if m16(m.w(0x8F1)) < 8:                                 # (0x8ded : nothing in the first 8 images of a flight)
         return
     if m.w(VIEW) == view:
@@ -458,6 +463,8 @@ def change_view(m, view, seen=0):
     if view <= 3 and m.b(0xB24) == view:                  # (its cockpit's picture already there : 0x39b67 not called)
         if m.w(VIEW) == -1:
             m.sw(VIEW, view)
+        return
+    if view == 7 and m.w(weapons.MISSILE) == -1:           # (the missile camera : a missile of the player)
         return
     if m.w(0x90C7) == 1:
         import jumps
@@ -482,6 +489,9 @@ def change_view(m, view, seen=0):
     if view == 8:                                           # (0x48890)
         copy_frame(m, 0, CAM)
         m.svec(SPEED + 12 * CAM, [0, 0, 0])
+    if view == 7:                                           # (0x487f2)
+        import views
+        views.missile_start(m)
     camera(m)
     scenery_start(m)
 

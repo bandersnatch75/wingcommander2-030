@@ -905,7 +905,7 @@ scripts/loop68_test.sh` (0 gap).
 - Model `hand.py` ; `hand.py check [N]` : WC2.EXE with EMS, random stick, missions 1 (V00) and 032 (V01) : the box on the screen and
   `BE82` after each 0xcb3f, 0 gap (330 images, pictures 0-3, 5, 6, 9-11, 13-15 : the keyboard's stick never reaches 4, 7, 8, 12, 16 there).
 
-## The flight's other keys (0x6658, read 2026-12-24 ; the pause and the views from outside ported, the others not yet)
+## The flight's other keys (0x6658, read 2026-12-24 ; the pause, the views from outside and the missile camera ported, the others not yet)
 - No options screen in the flight (OPTIONS.V00 is the ready room's picture, 0x34ebc) : the PC's settings are keys, each with a message
   on the line (0x5227f) : Ctrl+S the sound effects (`070E`), Ctrl+M the music (`070C`), M the messages' speed (`7B74`, 1-5 : "MESSAGES SPEED
   IS NOW %d."), Ctrl + / - frames skipped (`00B4`, 0-4), Alt + / - the frame's duration (`00B6`, "%d/60th SEC FRAME DURATION."), Ctrl+V the
@@ -921,7 +921,7 @@ scripts/loop68_test.sh` (0 gap).
   P held : once (the original clears its keys' tables). Music and speech go on (interrupts), as the PC's. `scripts/pause_test.sh` : the
   Falcon's and the TT's box the original's colours (RGB565's rounding), the image still during it, moving after Space ; `CTRL=1` : no box.
 
-## The views from outside : F5, F6, F7, F9 (2026-12-24 ; `tools-py/wc/views.py`, `loop.change_view`, `loop.camera` ; 68030 `src/views.i`)
+## The views from outside : F5, F6, F7, F8, F9 (2026-12-24 ; `tools-py/wc/views.py`, `loop.change_view`, `loop.camera` ; 68030 `src/views.i`)
 - 0x6658 : F5 -> 0x48451(5, 0), F6 -> 0x48451(15, 0), F7 -> 0x48451(8, 0) if a target (6FF4), each step while held (a turret left first,
   0x45600) ; F9, once : 0x5afd (43C7 = the next object of 0-9 after it whose type is 12 or more) then 0x483ce(5, 43C7) (view -1 first).
 - 0x48451(view, seen) : nothing in the first 8 images (0x8ded) ; the same view : nothing, but 5 : 938B (the slow camera) = 1 - 938B (F5
@@ -941,3 +941,21 @@ scripts/loop68_test.sh` (0 gap).
   `ONLY=views scripts/loop68_test.sh` (0 gap ; the flight of loop68_test.sh presses F5, F6, F7, F9 too) ; `OUTSIDE=1 scripts/render_test.sh`
   (F5, F6, F7, F9 instead of F2-F4, those views compared on the whole screen) : 0 to 2 pixels in some images of view 5, the player's engine
   flame seen from outside (the same in RENDT8).
+- **F8, the missile camera** (0x697d) : a turret left first ; once : DC = 0, 46DA = 46DA xor 1, the message line 0xc4bb : "MISSILE CAMERA
+  ON" (DS:314, colour 8A86) or "OFF" (DS:326, 8A88), 20 steps ; 46DA = 0 at a flight's start (0x3ab2b). Return (0x6ac9) : after the missile
+  fired (4689 ; a decoy, class 14h : 4689 = -1, nothing more), 46DA = 1 : 0x48451(7, 4689). 0x48451(7) : nothing without 4689 ; 0x487f2 :
+  0x39b67(4), the camera 600 right of the missile (its right), its top the player's, looking at it, still ; CDF2 = 20h, CDF6 = 0.
+  The camera 0x47ddc : the missile gone (4689 -1) : still, CDF6 + 1, its value before beyond 20 : 0x48451(0, 0) ; else v = missile -
+  camera ; still guided (6FFE) : beyond (250 + 50) x 256 (class 13h : 800) : speed = v / ((CDF2 / 2) x 256), CDF2 = max(CDF2 - 1, 8)
+  (0x757f) ; nearer : speed = v - normalised(v) x 250 (800) ; front = v (0xe836) ; then the camera + its speed (also when gone).
+  Model `views.missile_start`, `views.missile_camera`, `weapons.missile_key` ; 68030 `v_missile_start`, `v_missile_camera`, `w_missile_key`
+  (46DA, CDF2, CDF6 : the PC's order). Checked : `STATE=lock test_views.py` (a ship with missiles : the first mission's Ferret has none ;
+  random view 7 cases, the missile gone, not guided, class 13h ; the original flown with F8 and Return), `FROM=lock ONLY=views
+  scripts/loop68_test.sh`, `STATE=lock OUTSIDE=1 scripts/render_test.sh 900 3 4` (11 images of view 7 : 0 pixel).
+- **The message line in the views from outside** : 0x7139 draws the text now (894) in every view at each image (0x717a ; box from 754,
+  756 + B20 : line 14 of the whole screen in view 15, 38 in the band of views 5, 7, 8) ; a view's change ends it (0x39b67 -> the talk's
+  end). Not in views 1 to 3 (render_test.sh : 0 pixel with their text given) nor 13. `rd_prepare` (radio_draw.i) ; `render_test.sh` gives
+  those views the text 894 (the front view : 898, the text drawn while its band is kept, 918).
+- Seen while checking, not from these keys : `STATE=lock test_views.py` flight, back to view 0 in the fifth series' ship : the model's
+  cockpit screens (`instruments.screens`) draw the target screen (46CD cleared) where the original writes the centre screen's message
+  (B34E) and keeps 46CD : the same without F8 (`NO_F8=1`) ; to look at.

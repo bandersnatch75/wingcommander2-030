@@ -18,9 +18,13 @@ RD_MOST		equ	400		; characters drawn at most
 rd_prepare:
 	clr.w	rd_n
 	clr.w	rd_bottom
-	tst.w	G_VIEW(a5)		; (the front view only : the original's other views do not show it)
-	bne.s	.m
-	move.l	rd_text,d0
+	move.w	G_VIEW(a5),d0		; (the front view and the views from outside, 0x7139 ; not the cockpit's other views, nor the
+	beq.s	.l			;  jump's view, 13)
+	cmp.w	#4,d0
+	blo.s	.m
+	cmp.w	#13,d0
+	beq.s	.m
+.l:	move.l	rd_text,d0
 	beq.s	.m
 	move.l	d0,a0
 	bsr	rd_wrap
