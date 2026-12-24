@@ -739,9 +739,11 @@ cm_stars_step:
 	bls	.n
 .new:	move.w	#15,d0
 	bsr	cm_random
-	move.w	d0,d6
-	add.w	d6,d6
-	move.w	cm_star_v(pc,d6.w),d5
+	move.w	d0,d6			; (d6 = n)
+	moveq	#8,d5			; the speed : 8 - n / 2 (86F6)
+	move.w	d6,d1
+	lsr.w	#1,d1
+	sub.w	d1,d5
 	move.w	#319,d0
 	bsr	cm_random
 	move.w	d0,(a2)
@@ -760,14 +762,17 @@ cm_stars_step:
 .b:	move.w	d1,6(a2)
 	moveq	#3,d0
 	bsr	cm_random
-	add.w	cm_star_f(pc,d6.w),d0
+	moveq	#0,d1			; its first frame : 4 x cm_star_f[n] (8716)
+	move.b	cm_star_f(pc,d6.w),d1
+	lsl.w	#2,d1
+	add.w	d1,d0
 	move.w	d0,8(a2)
 .n:	lea	10(a2),a2
 	dbra	d7,.l
 	movem.l	(sp)+,d2-d7/a2
 	rts
-cm_star_v:	dc.w	8,8,7,7,6,6,5,5,4,4,3,3,2,2,1,1	; (86F6, 8716)
-cm_star_f:	dc.w	0,16,16,0,4,4,20,20,24,8,8,24,28,12,12,28
+cm_star_f:	dc.b	0,4,4,0,1,1,5,5,6,2,2,6,7,3,3,7	; (x 4)
+	even
 cm_stars_draw:
 	movem.l	d2-d7/a2,-(sp)
 	lea	cm_star,a2
