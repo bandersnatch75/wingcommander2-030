@@ -8,7 +8,8 @@ The original: the files of orig/ (default) and of every --orig folder (e.g. asse
 from the disks, which the copy holds only packed). W: 32 catches texts and pictures; 12 also catches the small
 tables copied by hand (Beast: tables of the original moved out of the program found this way).
 
-Usage: audit_release.py [--head] [--no-git] [--window W] [--orig FOLDER]... [FILE or FOLDER...]
+Before any push (the history is public, cleaned on 2026-12-24) : --since origin/main, the commits not yet pushed.
+Usage: audit_release.py [--head | --since REF] [--no-git] [--window W] [--orig FOLDER]... [FILE or FOLDER...]
 (From wingcommander-falcon's tools-py/audit_release.py, generalised: no container of the game.)
 """
 import argparse
@@ -49,10 +50,10 @@ def files_of(paths):
             yield p
 
 
-def git_blobs(head):
-    """(name, bytes): the blobs of the git history (or of HEAD)."""
-    objs = subprocess.run(["git", "-C", str(ROOT), "rev-list", "--objects"] + (["--no-walk", "HEAD"] if head else
-                          ["--all"]), capture_output=True, text=True, check=True).stdout.split("\n")
+def git_blobs(revs):
+    """(name, bytes): the blobs of the commits rev-list gives for revs (the whole history, HEAD, or since a REF)."""
+    objs = subprocess.run(["git", "-C", str(ROOT), "rev-list", "--objects"] + revs,
+                          capture_output=True, text=True, check=True).stdout.split("\n")
     seen = {}
     for line in objs:
         if line.strip():
@@ -75,6 +76,7 @@ def git_blobs(head):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--head", action="store_true", help="the objects of HEAD only, not the whole history")
+    ap.add_argument("--since", metavar="REF", help="the commits of HEAD not in REF only (before a push : origin/main)")
     ap.add_argument("--no-git", action="store_true", help="only the files given")
     ap.add_argument("--window", type=int, default=32)
     ap.add_argument("--orig", action="append", default=[])
@@ -99,7 +101,8 @@ def main():
     order = np.argsort(h_all, kind="stable")
     h_all, s_all, o_all = h_all[order], s_all[order], o_all[order]
     print(f"{len(h_all)} windows of {w} bytes from {len(names)} files of the original", flush=True)
-    targets = [] if a.no_git else git_blobs(a.head)
+    revs = ["--no-walk", "HEAD"] if a.head else ["HEAD", "--not", a.since] if a.since else ["--all"]
+    targets = [] if a.no_git else git_blobs(revs)
     found = 0
     for tname, t in list(targets) + [(str(f), f.read_bytes()) for f in files_of(a.targets)]:
         th = hashes(t, w)

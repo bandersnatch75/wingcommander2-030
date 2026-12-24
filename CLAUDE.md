@@ -28,8 +28,13 @@ explain the choices to the owner in French.
   2 frames (`KEY_WAIT=9` and later VBLs at 32 MHz). Always make a control run with a key without effect (35 = H ; no longer A : the autopilot).
 - `scripts/freeze.sh [folder]`: reference captures (`-DFREEZE=n`); `tools-py/compare_png.py ref
   other`: same rendering to the pixel?
-- `tools-py/audit_release.py [--head] [--window 12] [--orig FOLDER] [FILE or FOLDER...]`: before publishing, every window
+- `tools-py/audit_release.py [--head | --since REF] [--window 12] [--orig FOLDER] [FILE or FOLDER...]`: before publishing, every window
   of the original's data (`orig/` and `--orig` folders) searched in the git history and the files given (exit code 1 if found).
+- **The repository is public** (github bandersnatch75/wingcommander2-030, remote `origin`, master pushed to `main` ; history cleaned of the
+  game's quotes on 2026-12-24, docs/decisions.md). **Before any push** :
+  `tools/venv/bin/python tools-py/audit_release.py --orig assets/extracted --since origin/main` must find 0 window (assets/extracted/gamedat :
+  GAMEDAT's blocks unpacked, `container.py -x assets/extracted/gamedat/NAME orig/gog/GAMEDAT/NAME` for each file ; without them the texts
+  packed in the copy are not seen). A text of the game quoted in the docs or comments : describe it, do not copy it.
 - `scripts/bench.sh PROG.PRG`: measure written to the TOS console (Hatari `--conout 2`).
   **Profile before optimising.**
 - `scripts/fps.sh PROG.PRG [VBL]`: frame rate (screen flips over 250 VBLs, timed by the 200 Hz

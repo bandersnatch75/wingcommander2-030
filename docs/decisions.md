@@ -561,3 +561,14 @@ hardware-tests.md and decisions.md), against WC2 :
   A904 is the second generator's state (0x16aaa) ; at that step the original drew once more, 0x9b97 from 0xb2c4 (lock.count : the
   missile's lock counting, `lock.fails`), and the test's model ran the step, the image and the repairs but not `lock.step`. Now
   `lock.step` after the image, as the loop (test_loop68.fly) : 0 gap (seeds 4 and 1 ; test_ai's fight, test_jumps' journey too).
+
+## 2026-12-24 : the repository public, its history cleaned of the game's quotes (owner : "fais pareil pour wingcommander2-falcon")
+- As Wing Commander 030's : the whole history public on github bandersnatch75/wingcommander2-030 (master -> `main`), nothing of the
+  original in any commit. `audit_release.py --orig assets/extracted` over the 12 commits (orig/ and GAMEDAT's 3730 blocks unpacked) :
+  27 windows, two texts of the menus quoted in CLAUDE.md, docs/analysis.md and tools-py/wc/transfer.py (the transfer's line of the
+  personnel database and the path's question). Programs, data, sources : none.
+- `git filter-repo` (github-migration/wc2_scrub.py, outside the repository) : in each version of a file, the quote holding a window
+  replaced by "[game text removed]" (to its quotes, the rest of the line kept) : 18 versions, 27 passages. Authors, dates, messages
+  the same ; the audit of the new history : 0 window (control : the old one, 27).
+- The old `.git` kept outside : `~/Projets/wingcommander2-falcon.avant-nettoyage.git` (never pushed). `audit_release.py --since REF` :
+  the commits not yet pushed ; before each push, `--since origin/main` : 0 window (CLAUDE.md).
