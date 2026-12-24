@@ -628,3 +628,6 @@ hardware-tests.md and decisions.md), against WC2 :
 - **So the effects alone fill the OPL2 at the worst** (their tails, not their notes) ; above 48 dB, more than 4 channels 3.4 % (032) to 9 %
   (011) of the flight's time. The cap is the choice : 4 channels (the quietest tail stolen) : 169 cycles, the sampler 13 voices (16
   fused), tails above 48 dB cut 3-9 % of the time ; 5 : 203, 11 (15) ; 6 : 237, 10 (13) ; none : 8 (10), the whole OPL2.
+- **Decided (owner : "plafond à 4")** : with samples, the effects get 4 of the OPL2's channels at most ; a fifth note steals the quietest
+  of the four (a tail first). The OPL2 skips a channel with no gain. Budget kept for the sampler : 13 voices, 16 once its resample and mix are
+  one pass. Not yet built.
