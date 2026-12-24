@@ -1,64 +1,176 @@
 ==============================================================================
-              Wing Commander II - Atari Falcon030 port
-                               version 0.1
+       Wing Commander II 030 - Atari Falcon030 and TT030 port
+                       version 0.1 (test version)
 ==============================================================================
 
-A port of Wing Commander II (PC DOS, Origin Systems, 1991) to the Atari
-Falcon030 and TT030. In development: not playable yet. It contains nothing of
-the original game: you need your own copy (GOG release). Developed and tested under the Hatari
-emulator.
+Wing Commander II 030 is an unofficial, non-commercial port of Wing Commander
+II: Vengeance of the Kilrathi (PC DOS, Origin Systems, 1991) to the Atari
+Falcon030 and TT030. The programs contain no code of the original game, nor
+its graphics, music, texts or missions: you bring your own copy (the GOG
+version), and the Atari converts it once, at the first start.
+
+This is a first test version, developed and tested under the Hatari emulator.
+Thank you for trying it and for reporting what you see (section 6).
 
 
 ------------------------------------------------------------------------------
-1. THE GAME
+1. WHAT YOU NEED
 ------------------------------------------------------------------------------
 
-
-------------------------------------------------------------------------------
-2. REQUIREMENTS
-------------------------------------------------------------------------------
-
-  - Atari Falcon030 (16 MHz), RGB monitor / TV (PAL 50 Hz) or VGA monitor;
-  - memory: ;
-  - also runs on: Atari TT030, Falcon with an accelerator card (CT60).
-
-Installation: copy WC2.PRG and the .DAT files into the same folder, then
-run WC2.PRG from the desktop.
-
-
-------------------------------------------------------------------------------
-3. CONTROLS
-------------------------------------------------------------------------------
-
-  Esc                 quit
+  - An Atari Falcon030 (16 MHz; an accelerator or a CT60 works too) with
+    14 MB of memory, RGB monitor / TV (PAL 50 Hz) or VGA monitor, a hard
+    disk with about 40 MB free (your copy and the converted files).
+  - Or an Atari TT030 with a colour monitor, TT-RAM and a hard disk. Never
+    tested on a real TT: please report (section 6). 256 colours; the AdLib's
+    music is synthesised by the 68030 (the TT has no DSP).
+  - Your own copy of Wing Commander II from GOG ("Wing Commander II: Deluxe
+    Edition"): the files WC2.EXE, SO1.EXE, SO2.EXE and the folder GAMEDAT.
+      Windows: the folder where GOG installed the game.
+      Mac: inside the application, in Contents/Resources/game.
+      The offline installer of GOG can also be unpacked with innoextract.
+  - Optional: a Roland MT-32 (or CM-32L / CM-64) on the MIDI OUT port.
+    Without one, the Falcon's DSP plays the PC's AdLib music.
 
 
 ------------------------------------------------------------------------------
-4. FEATURES OF THE PORT
+2. INSTALLATION
 ------------------------------------------------------------------------------
 
-  - Flight at the original's pace: 15 steps per second.
-  - RGB / TV and VGA monitors, TT030 and fast RAM detected at startup.
-  - Clean return to the desktop.
+  1. Copy the four programs (WC2.PRG, FLIGHT.PRG, FLIGHT8.PRG, FSCENE.PRG)
+     into a folder of the hard disk.
+  2. Copy WC2.EXE, SO1.EXE, SO2.EXE and the whole folder GAMEDAT of your GOG
+     copy into that same folder:
+         WC2.PRG
+         FLIGHT.PRG
+         FLIGHT8.PRG
+         FSCENE.PRG
+         WC2.EXE
+         SO1.EXE
+         SO2.EXE
+         GAMEDAT\...
+  3. Run WC2.PRG from the desktop.
+
+At the first start the program checks your copy (size and CRC32 of each file
+it reads; a file missing or different is named on the screen), then converts
+it into the folder DATA (12 files, about 11 MB written; about 2 minutes under
+the Hatari emulator, it can take longer on a real machine). The next starts
+read DATA directly. Keep WC2.EXE and GAMEDAT: the game still reads the
+scenes, the speech and the pictures there, and saves your games in
+SAVEGAME.WC2. To convert again, delete the folder DATA.
 
 
 ------------------------------------------------------------------------------
-5. CREDITS
+3. WHAT WORKS IN THIS VERSION
 ------------------------------------------------------------------------------
 
-Wing Commander II (PC DOS, 1991)
-  Publisher ............. Origin Systems
-  (developer, programming, graphics, music, cover art)
+  - The opening (the orchestra, Origin FX), the title and its animation.
+  - A new campaign, or a pilot transferred from Wing Commander I; the
+    personnel database; the saved games (in the PC's SAVEGAME.WC2).
+  - The cinematics and the briefings, spoken, with their subtitles.
+  - The whole campaign: its missions, their navigation points, waves and
+    scripts, the scenes inside the flights; the cockpits of the ships, their
+    screens (weapons, damage, target, navigation, VID-COM), the radio with
+    the pilots' faces and voices, the navigation map, the views from the
+    cockpit and from outside, the camera on the missile, the pause, the
+    autopilot, the jumps, the landing; the ejection, the death.
+  - Capital ships, turrets, carriers launching fighters, asteroid and mine
+    fields, guided missiles and torpedoes.
+  - Music and sound effects: the PC's AdLib card (its OPL2 chip synthesised
+    by the Falcon's DSP, or by the 68030 on the TT), or a Roland MT-32.
 
-All graphics, music, sounds, texts and game design are those of the
-original and belong to their authors and rights holders. This port is a
-non-commercial project; it holds nothing of the original.
+Not yet: Special Operations 1 and 2.
 
-Third-party code the port directly relies on
-  - (original code run or transcribed, players, decompressors...)
+If a program crashes, it goes back to the desktop with "Exception", a
+number and two addresses: please note that line.
 
-Tools used (not included in the program)
+
+------------------------------------------------------------------------------
+4. CONTROLS
+------------------------------------------------------------------------------
+
+At the start, on the screen of the machine, choose the sound: 1 no sound,
+2 the AdLib, 3 a Roland MT-32 on the MIDI port (without a key, 2 is chosen
+after 10 s).
+
+Those of the PC version (see its manual): keyboard and mouse. The main ones:
+
+  Arrows, numeric keypad    steer
+  Space                     fire the guns
+  Return                    fire a missile
+  + / -                     faster / slower
+  Backspace                 stop
+  Tab                       afterburner
+  G, W                      next gun, next missile
+  T, L                      next target, lock the target
+  A                         autopilot
+  J                         jump
+  C                         VID-COM (the radio), then its menu's digits
+  N                         navigation map (when the screen shows it)
+  F1-F4                     views from the cockpit
+  F5-F9                     views from outside (F8: the camera on the
+                            missile)
+  P                         pause (Ctrl P: without its box)
+  Ctrl E                    eject
+  Esc, Space                skip a scene
+  F10                       the mission counted as carried out (for
+                            testing)
+  Esc (in flight)           back to the pilots' room, mission given up
+
+
+------------------------------------------------------------------------------
+5. FEATURES OF THE PORT
+------------------------------------------------------------------------------
+
+  - The logic of the original reimplemented on the 68030 and checked
+    against it, at its own pace: 15 steps per second.
+  - 16-bit true colour on the Falcon, 256 colours on the TT.
+  - RGB / TV and VGA monitors detected at startup; clean return to the
+    desktop.
+  - The Roland MT-32 driven like on the PC (MIDI OUT port); the PC's AdLib
+    driver, and its OPL2 chip synthesised by the DSP.
+
+
+------------------------------------------------------------------------------
+6. REPORTING
+------------------------------------------------------------------------------
+
+Please give: the machine (Falcon, accelerator, memory, TOS), the monitor,
+MT-32 or not, what you did, and what happened (the message on the screen
+if the game went back to the desktop; a photo helps).
+
+
+------------------------------------------------------------------------------
+7. CREDITS AND LEGAL
+------------------------------------------------------------------------------
+
+Wing Commander II: Vengeance of the Kilrathi (PC DOS, 1991), Origin Systems.
+
+Wing Commander is a trademark of Electronic Arts Inc. This project is not
+affiliated with, endorsed or sponsored by Electronic Arts or Origin
+Systems; the name is used only to identify the game. All graphics, music,
+sounds, texts and game design are those of the original and belong to
+their rights holders.
+
+The port (the programs and their sources) is free software under the MIT
+licence: see LICENSE.TXT. One exception: the synthesis of the AdLib's chip
+(on the DSP, and on the 68030 for the TT) is under the GNU LGPL, version 2.1
+or later: see LGPL.TXT.
+
+Thanks to Nuke.YKT for Nuked OPL3 (https://github.com/nukeykt/Nuked-OPL3,
+Copyright (C) 2013-2020 Nuke.YKT, GNU LGPL): the envelope of that synthesis
+was written after reading it, and it was the reference to check it against.
+The sources of the whole port, to change and rebuild it:
+https://github.com/bandersnatch75/wingcommander2-030
+
+The TT's chunky to planar conversion: the c2p1x1_8 routine of Mikael Kalms.
+
+Return to the desktop (its screen mode given back exactly on exit): the order
+and the waits of the Videl save / restore of Miro Kropacek's (mikrosk) ScummVM
+Atari backend (backends/graphics/atari/atari-graphics-asm.S, 2023,
+https://github.com/mikrosk/scummvm), itself after FreeMiNT; our own code.
+
+Tools used (not included in the programs)
   - vasm and vlink (Volker Barthelmann, Frank Wille): 68030 assembler;
   - a56 (Quinn Jensen): DSP56001 assembler;
   - Hatari: Atari emulator; EmuTOS: free TOS;
-  - Python, NumPy, Pillow, Capstone.
+  - Python, NumPy, Pillow, Capstone, Unicorn; DOSBox (the reference).
