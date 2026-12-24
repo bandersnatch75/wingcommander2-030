@@ -20,9 +20,12 @@ from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INTR, UC_HOOK_
 from unicorn.x86_const import *
 
 ROOT = Path(__file__).resolve().parents[2]
-DGROUP = 0x1976            # data segment of WC2.EXE (relative to the image ; SO1 0x1989, SO2 0x1924)
-CURSOR = 0xCFDE            # x, y of the cursor (words ; copy at 0xD0F0)
-FLIGHT_UPDATE = 0x5B68 - 0x1A00   # update of a flight step (file 0x5B68 ; WC.EXE : 0x5515)
+DGROUPS = {"WC2.EXE": 0x1976, "SO1.EXE": 0x1989, "SO2.EXE": 0x1924}   # data segments (relative to the image)
+DGROUP = DGROUPS[os.environ.get("BENCH_EXE", "WC2.EXE").upper()]   # (the other offsets below : WC2.EXE's ; SO1 : somap.py)
+EXE = os.environ.get("BENCH_EXE", "WC2.EXE").upper()
+# x, y of the cursor (words ; copy at 0xD0F0) ; update of a flight step (file 0x5B68 ; WC.EXE : 0x5515) ; SO1, SO2 : somap.py
+CURSOR = {"WC2.EXE": 0xCFDE, "SO1.EXE": 0xCEAE, "SO2.EXE": 0xD4D6}[EXE]
+FLIGHT_UPDATE = {"WC2.EXE": 0x5B68, "SO1.EXE": 0x5B5A, "SO2.EXE": 0x5B5A}[EXE] - 0x1A00
 SEG_BIOS = 0xF000          # initial vectors : F000:4n -> iret (services written in Python)
 SEG_PSP = 0x0820           # (DOSBox + loadfix -1 : first free block at 0x0800)
 END_MEM = 0xA000           # 640 KB

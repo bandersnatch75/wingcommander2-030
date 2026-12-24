@@ -50,7 +50,11 @@ cm_texts_load:
 .r:	movem.l	(sp)+,d1-d3/a0-a1
 	rts
 
+	ifd	CM_CAMPAIGN			; (given on the command line : campaign.i, included later, sets 0 else)
+cm_n_texts:	dc.b	"DATA\TEXTS",'0'+CM_CAMPAIGN,".DAT",0	; (SO1.EXE's range : make_cmtext.py ; not yet made by the installer)
+	else
 cm_n_texts:	dc.b	"DATA\TEXTS.DAT",0
+	endc
 cm_t_notexts:	dc.b	"DATA\TEXTS.DAT : missing or unreadable.",0
 cm_t_nomusic:	dc.b	"DATA\MUSIC.DAT : missing or unreadable.",0
 	even

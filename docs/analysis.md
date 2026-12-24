@@ -841,6 +841,41 @@ scripts/loop68_test.sh` (0 gap).
   copied from the original's : its drawing draws random numbers ; at the first leap too). `WHY=1`, `WATCH_AT=hex` (writers, with the
   caller's code found in the file), `AT_CODE=hex`, `ONLY=turns`.
 
+## Special Operations 1 (started 2026-12-24 ; `tools-py/wc/somap.py`, the bench with `BENCH_EXE=SO1.EXE`)
+- **SO1.EXE is WC2's engine revised, run on the campaign's files numbered 1** : the same opening and title ; "Start New Game"
+  reads `STARTGLB.001`, `CAMPAIGN.S01`, `GAMEFLOW.S01`, `SERIES.S01`, `INCIDENT.S01` (then `MODULE.001`, `COMMUNIC.Snn`...) and
+  plays them with the same gameflow, scene VM and engine : its introduction ("Special Operations 1", the Kha'ifra...), the
+  personnel database ([T]ransfer : WC2's saved pilots ; "No valid characters found" without one), the ready room, the flight.
+- **The bench** : `BENCH_EXE=SO1.EXE` (bench.py : DGROUP 0x1989, CURSOR CEAEh, the flight step 0x5B5A) ;
+  `tools-py/wc/scripts/so1_mission1.txt` : to the first flight (~13 300 ticks, 2 330 steps). Its timing is fragile : with the
+  Start click at 1700 or 1820 an Escape of the scenes' skipping lands in the personnel database (back to the title).
+- **Its addresses** (`somap.py func|data ADR`, `pieces`, `diff`) : functions by match.py, an offset inside one by the aligned
+  instructions ; DGROUP offsets from the code (the memory operands of the instructions aligned in every pair : 1 892 offsets,
+  232 pieces ; between two of them : "by the piece, to check"). Checked by hand : 64AA -> 64B4, 6752 -> 675C, 677C -> 6786,
+  93D6 -> 9288, C41A -> C316, CF3A -> CE0A, D134 -> D004. The data moves by pieces (texts and tables added or removed) :
+  WC2's offsets in our 68030 code are not SO1's.
+- **The code** (`somap.py diff`) : 1 404 functions, 82 whose code differs (numbers masked, before the last common return ; the
+  rest : only addresses), most of them ported already : the keys of the flight 0x6658, an object's move 0x49691 (a new call
+  for each object), the AI's root 0x4a663 (+148 instructions), the radio 0x2add0 / 0x2b363, the VID-COM 0x2a4a0.., the player's
+  jump 0x308e0, the cockpit's pictures 0x39b67, the title 0x38e51 and the personnel database 0x36ada / 0x3678b / 0x3693a (the
+  transfer : WC2's pilots instead of WC1's), the scenes (0x4d0bb : a fix, 0x5024d...), the mines 0x3ea5d. Bug fixes and new
+  behaviour mixed : each to read against WC2's.
+- **The plan** (one program on the Falcon, WC2's memory layout kept ; the campaign chosen at the start) : (1) each of the 82
+  functions read in the game's order, a model of SO1's behaviour behind a campaign switch, checked against SO1.EXE in the bench
+  (the tests' addresses through somap.py) ; (2) the 68030 the same, switched by the campaign ; (3) the installer : SO1.EXE's
+  tables and texts, the campaign's files, the scenes' memory (SCENE.IN of SO1 in WC2's layout) ; (4) the mission start of
+  SO1's missions (`mstart.py` with SO1.EXE). SO2 after it (88 % of WC2's sequences : more changes).
+- **Step 1 done (2026-12-24)** : `CAMPAIGN=1` for `make_scene.py -1`, `scripts/scene.sh`, `test_scenevm.py`, `scene68_test.sh` and
+  `scripts/campaign.sh` (CAMP with `-DCM_CAMPAIGN=1` : STARTGLB.001, SAVEGAME.SO1, SO1's SCENE.IN, its texts). SO1's introduction, the
+  personnel database, the names and the room : SO1.EXE's pictures to the pixel (the menus test's pictures 2 to 9). Differences found :
+  a new pilot is a colonel (rank 5 : 0x36f58, 0x3708c ; WC2 : captain, 0x370f8, 0x37230 ; `CM_RANK0`), SO1.EXE has six ranks' texts
+  (`CM_RANKS`, `t_r5`) ; its texts' range moves (`make_cmtext.py` with `CAMPAIGN=1` : each text found by its bytes, `DATA\TEXTS1.DAT`,
+  not made by the installer yet ; the transfer of a WC1 pilot's texts are not in SO1.EXE). To confirm : the list of saved games
+  with a pilot (the bench does not reach it with a save on its disk).
+- **CAMP's tests and the scenes' events** (fixed the same day) : `cm_test` dropped a scene's events left when the title polled
+  between its click and the introduction's first scene (a menu's poll) : the Escapes were thrown away before the introduction ran ;
+  now only once a scene has polled since the last event.
+
 ## Formats
 - **Container** : WC1's (size, table of offsets) with other flags : `20` LZW (Origin's, WC1's decoder), `E0` raw data, `C1` raw
   graphics, `FF` empty. All the blocks read.

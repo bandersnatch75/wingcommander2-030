@@ -4,14 +4,14 @@
 # (shots/scene_N_VBL.png). Its own drive (build/scene : files of the player's copy, never distributed). In a window : the sound chosen at
 # the start (1 the AdLib, 2 a Roland MT-32 on the MIDI port : Hatari's MIDI out, MIDI=1). CARD=1 : the MT-32 without the choice.
 cd "$(dirname "$0")/.." || exit 1
-N="${1:--1}"; D="$PWD/build/scene"; HDN="$D/hd$N"
+N="${1:--1}"; D="$PWD/build/scene"; N="$N${CAMPAIGN:+c$CAMPAIGN}"; HDN="$D/hd$N"
 mkdir -p "$HDN" "$D/in" shots || exit 1
 [ -e "$HDN/GAMEDAT" ] || cp -Rc orig/gog/GAMEDAT "$HDN/GAMEDAT" || exit 1
 make -s build/data/music.bin build/data/opl_tab.bin build/data/opl.dsp build/data/opl68tab.i build/data/loader.boot || exit 1
 MENU=-DSND_MENU; [ -n "$SHOT" ] && MENU=; [ -n "$CARD" ] && MENU="-DSND_CARD=$CARD"
 tools/bin/vasmm68k_mot -m68030 -Ftos -tos-flags=7 -quiet ${SHOT:+-DTRACE=1} $MENU $OPTS -I src -I build/data -o "$HDN/SCENE.PRG" src/play.s || exit 1
-[ -s "$D/in/$N" ] || { echo "Preparing scene $N (once)..."; tools/venv/bin/python tools-py/wc/make_scene.py "$N" "$D/in/$N" > "$D/make$N.txt" 2>&1; } || { tail -3 "$D/make$N.txt"; exit 1; }
-[ -s "$D/in/$N.r" ] || { echo "Preparing scene $N with a Roland (once)..."; BENCH_CFG="v r904 c25 d1" tools/venv/bin/python tools-py/wc/make_scene.py "$N" "$D/in/$N.r" > "$D/make$N.r.txt" 2>&1; } || { tail -3 "$D/make$N.r.txt"; exit 1; }
+[ -s "$D/in/$N" ] || { echo "Preparing scene $N (once)..."; tools/venv/bin/python tools-py/wc/make_scene.py "${N%c*}" "$D/in/$N" > "$D/make$N.txt" 2>&1; } || { tail -3 "$D/make$N.txt"; exit 1; }
+[ -s "$D/in/$N.r" ] || { echo "Preparing scene $N with a Roland (once)..."; BENCH_CFG="v r904 c25 d1" tools/venv/bin/python tools-py/wc/make_scene.py "${N%c*}" "$D/in/$N.r" > "$D/make$N.r.txt" 2>&1; } || { tail -3 "$D/make$N.r.txt"; exit 1; }
 mkdir -p "$HDN/DATA"
 cp "$D/in/$N" "$HDN/DATA/SCENE.IN"
 cp "$D/in/$N.r" "$HDN/DATA/SCENE.INR"

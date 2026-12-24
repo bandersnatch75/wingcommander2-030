@@ -11,6 +11,16 @@
 ; The opening (0x469e0, the orchestra) : opening.i, before the first title. The transfer of a Wing Commander I pilot : cm_transfer (0x36dad). Left out : the Special Operations.
 
 CM_NVARS	equ	769
+	ifnd	CM_CAMPAIGN		; the campaign (W[C9AE]) : 0 Wing Commander II, 1 Special Operations 1 (-DCM_CAMPAIGN=1 : its files
+CM_CAMPAIGN	equ	0		;  STARTGLB.001, SAVEGAME.SO1 ; the gameflow's memory DATA\SCENE.IN : make_scene.py with CAMPAIGN=1)
+	endc
+	if	CM_CAMPAIGN=1
+CM_RANKS	equ	6			; (the ranks' texts : SO1.EXE's six)
+CM_RANK0	equ	5			; a new pilot's rank : SO1's colonel (0x36f58, 0x3708c ; WC2 : captain, 0x370f8, 0x37230)
+	else
+CM_RANKS	equ	5
+CM_RANK0	equ	2
+	endif
 CM_NAMES	equ	$60			; (FIRSTNAME, LASTNAME, CALLSIGN : 25 bytes each at 0, 19h, 32h... as 4629)
 CM_REC		equ	$86+2*CM_NVARS
 CM_RANK		equ	$3f			; words of the names' block : 4668 the rank, 466A the missions, 466C the kills
@@ -1153,7 +1163,7 @@ cm_enlist:
 	lea	cm_names+$32,a4
 	bsr	.ask
 	beq	.l
-	move.b	#2,cm_names+CM_RANK		; (4668 = 2)
+	move.b	#CM_RANK0,cm_names+CM_RANK	; (4668 = 2 ; SO1 : 5, 0x36f58, 0x3708c)
 	moveq	#1,d0
 	bsr	cm_autosave
 	bsr	cm_black
@@ -1230,7 +1240,7 @@ cm_transfer:
 	lea	$e(a3),a0
 	lea	cm_names+$32,a1
 	bsr	.name
-	move.b	#2,cm_names+CM_RANK		; (4668 = 2)
+	move.b	#CM_RANK0,cm_names+CM_RANK	; (4668 = 2 ; SO1 : 5, 0x36f58, 0x3708c)
 	move.b	$20(a3),cm_names+CM_FLOWN	; 466A, 466C : his missions, his kills
 	move.b	$21(a3),cm_names+CM_FLOWN+1
 	move.b	$22(a3),cm_names+CM_KILLS
@@ -1939,9 +1949,9 @@ cm_slots:
 	move.b	#'-',(a1)+
 	moveq	#0,d0
 	move.b	2+CM_RANK(a4),d0
-	cmp.w	#4,d0
+	cmp.w	#CM_RANKS-1,d0
 	bls	.rk
-	moveq	#4,d0
+	moveq	#CM_RANKS-1,d0
 .rk:	lea	t_ranks,a2
 	move.l	(a2,d0.w*4),a0
 	bsr	cm_cat
@@ -2607,16 +2617,24 @@ cm_test:
 	beq	.s
 	move.w	d0,cm_t_place
 	move.l	d1,cm_t_time
+	cmp.w	#2,d0
+	bne	.s
+	move.w	#1,cm_t_seen			; (a scene polled since the last event)
 .s:	move.l	cm_t_at,a2
 	cmp.w	(a2),d0
 	beq	.here
-	cmp.w	#1,d0				; (a menu : the events left of a scene that ended before)
-	bne	.r
+	cmp.w	#1,d0				; (a menu : the events left of a scene that ended before ; not before the scene : the
+	bne	.r				;  title polls between the click and the introduction's first scene)
 	cmp.w	#2,(a2)
 	bne	.r
+	tst.w	cm_t_seen
+	beq	.r
 	add.l	#10,cm_t_at
 	bra	.s
-.here:	sub.l	cm_t_time,d1
+.here:	cmp.w	#1,d0
+	bne	.h2
+	clr.w	cm_t_seen
+.h2:	sub.l	cm_t_time,d1
 	moveq	#0,d2
 	move.w	2(a2),d2
 	cmp.l	d2,d1
@@ -2689,6 +2707,7 @@ cm_test:
 	section	data
 	even
 cm_t_at:	dc.l	cm_events
+cm_t_seen:	dc.w	0
 cm_events:
 	include	"CAMPTEST.I"
 	dc.w	0,0,0,0,0
@@ -2713,9 +2732,17 @@ n_options:	dc.b	"OPTIONS.V00",0
 n_continue:	dc.b	"CONTINUE.VGA",0
 n_adlib:	dc.b	"MUSIC.A00",0
 n_roland:	dc.b	"MUSIC.R00",0
-n_start:	dc.b	"GAMEDAT\STARTGLB.000",0
+n_start:	dc.b	"GAMEDAT\STARTGLB.00",'0'+CM_CAMPAIGN,0	; (0x3c531 : the campaign's digit)
+	if	CM_CAMPAIGN=1
+n_saves:	dc.b	"SAVEGAME.SO1",0	; (SO1.EXE's)
+	else
 n_saves:	dc.b	"SAVEGAME.WC2",0
+	endif
+	if	CM_CAMPAIGN=1
+	include	"cmtext1.i"		; (SO1.EXE's : DATA\TEXTS1.DAT ; the transfer of a Wing Commander I pilot's texts t_nil there)
+	else
 	include	"cmtext.i"		; (the texts of WC2.EXE : DATA\TEXTS.DAT, read into cm_texts at the start)
+	endif
 t_your:		dc.b	"your ",0
 	even
 	section	bss
@@ -2728,6 +2755,11 @@ cm_prg8:	dc.b	"FLIGHT8.PRG",0
 t_menu:		dc.l	t_load,t_save,t_delete
 t_slots:	dc.l	t_loads,t_saves,t_deletes
 t_ranks:	dc.l	t_r0,t_r1,t_r2,t_r3,t_r4
+	if	CM_CAMPAIGN=1
+	dc.l	t_r5			; (SO1's colonel)
+	endif
+t_nil:	dc.b	0
+	even
 t_short:	dc.l	t_s0,t_s1,t_s2,t_s3,t_s4		; (81A6)
 t_from3:	dc.l	t_wc,t_sm1,t_sm2
 t_games:	dc.l	t_g0,t_g1,t_g2			; (8212)

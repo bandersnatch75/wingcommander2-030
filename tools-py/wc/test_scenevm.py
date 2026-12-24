@@ -268,6 +268,14 @@ def start(n):
     os.environ["BENCH_EMS"] = "1"
     b = t.bench.Bench()
     b.play("700 key esc\n800 key esc\n1700 click 160 137\n")
+    camp = int(os.environ.get("CAMPAIGN", "0"))         # CAMPAIGN=1 : Special Operations 1's introduction (W[C9AE] kept at 1 : make_scene.py)
+    if camp:
+        c9ae = (b.base + t.bench.DGROUP) * 16 + 0xC9AE
+
+        def keep(mu, *_):
+            if int.from_bytes(mu.mem_read(c9ae, 2), "little") != camp:
+                mu.mem_write(c9ae, camp.to_bytes(2, "little"))
+        b.mu.hook_add(UC_HOOK_BLOCK, keep)
     while b.ticks < int(os.environ.get("INTRO_AT", 4100)):
         b.tick()
     o = t.Original(b)
@@ -303,6 +311,9 @@ def play(o, run, n, ticks):
     if n < 0:
         run.inside, t0 = True, b.ticks
         b.mu.ctl_remove_cache(0, 0x100000)              # (the scene's code already run, translated without the hooks)
+        for k in filter(None, os.environ.get("KEYS", "").split(",")):     # (KEYS : as below, from INTRO_AT)
+            at, name, *held = k.split(":")
+            b.press(name, int(held[0]) if held else 4, when=t0 + int(at))
         while b.ticks < t0 + ticks:
             b.tick()
         return
