@@ -18,6 +18,7 @@ make -s build/data/music.bin build/data/opl_tab.bin build/data/opl.dsp build/dat
 MENU=-DSND_MENU; [ -n "$CARD" ] && MENU="-DSND_CARD=$CARD"
 if [ -n "$TEST" ]; then
   rm -f "$HDN"/SHOT*.BIN "$HDN/SAVEGAME.WC2" "$HDN/SAVEGAME.SO1"
+  [ -n "$SAVE_WC2" ] && cp "$SAVE_WC2" "$HDN/SAVEGAME.WC2"          # (a test's own : so1_transfer_test.sh)
   mkdir -p "$HDN/DATA"                                          # (the music made by Python : the scripts' timing without the installation ;
   [ -n "$INSTALL" ] && rm -f "$HDN/DATA/MUSIC.DAT" || tools/venv/bin/python tools-py/wc/make_music.py "$HDN/DATA/MUSIC.DAT" > /dev/null  #  INSTALL=1 : CAMP makes it)
   [ -n "$INSTALL" ] && rm -f "$HDN/DATA/TEXTS.DAT" || tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$HDN/DATA/TEXTS.DAT"

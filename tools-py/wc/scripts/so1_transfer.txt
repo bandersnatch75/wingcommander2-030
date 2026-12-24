@@ -1,0 +1,19 @@
+# Special Operations 1 : a Wing Commander II pilot transferred (CAMPAIGN=1 scripts/so1_transfer_test.sh)
+menu 200 click 160 137
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+scene 150 key esc
+menu 100 key t
+menu 60 shot 1
+menu 4 at 100 55
+menu 40 shot 2
+menu 4 click 100 55
+menu 200 shot 3
+menu 10 end

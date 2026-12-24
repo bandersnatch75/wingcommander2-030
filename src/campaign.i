@@ -8,7 +8,7 @@
 ; The saved games : SAVEGAME.WC2, the original's file (9 records of 86h + 1538 bytes : used (word), names and counts (60h), comment (24h),
 ; the variables ; the last record : the current game, written before each flight and after it).
 ; Checked by the pixels of the original's screens : scripts/campaign.sh, tools-py/wc/check_menus.py.
-; The opening (0x469e0, the orchestra) : opening.i, before the first title. The transfer of a Wing Commander I pilot : cm_transfer (0x36dad). Left out : the Special Operations.
+; The opening (0x469e0, the orchestra) : opening.i, before the first title. The transfer of a Wing Commander I pilot : cm_transfer (0x36dad). Special Operations 1 : CM_CAMPAIGN=1 (its menus, its transfer of a WC2 pilot) ; SO2 left out.
 
 CM_NVARS	equ	769
 	ifnd	CM_CAMPAIGN		; the campaign (W[C9AE]) : 0 Wing Commander II, 1 Special Operations 1 (-DCM_CAMPAIGN=1 : its files
@@ -1164,6 +1164,7 @@ cm_enlist:
 	bsr	.ask
 	beq	.l
 	move.b	#CM_RANK0,cm_names+CM_RANK	; (4668 = 2 ; SO1 : 5, 0x36f58, 0x3708c)
+	bsr	cm_new_pilot
 	moveq	#1,d0
 	bsr	cm_autosave
 	bsr	cm_black
@@ -1185,6 +1186,87 @@ cm_enlist:
 	add.w	#20,d5
 	tst.w	d0
 	rts
+; a new pilot's variables : SO1 sets the campaign's number into variable 1 (0x36f97, 0x36e87 : W[CE0A]:2 = C880)
+cm_new_pilot:
+	if	CM_CAMPAIGN>0
+	VI	CM_CAMPAIGN,1
+	endif
+	rts
+
+	if	CM_CAMPAIGN=1
+; SO1's transfer (0x36cce in 0x369d5) : a pilot of Wing Commander II's SAVEGAME.WC2 (in the game's folder : no path, no game asked)
+; -> d0.w = 1, 0 : none. Its 8 records of CM_REC read (word 0 not 0 : listed ; the names at 2) ; none : 0x369a5's message ; the list
+; 0x35d2a (0x35b68's) ; the one chosen : his names, rank 5, his missions and kills (names + 41h, 43h), no first name asked.
+cm_transfer:
+	movem.l	d2-d7/a2-a4,-(sp)
+	lea	cm_saves,a0			; (a short file : the rest empty ; the original keeps its last record there)
+	move.w	#8*CM_REC/4-1,d0
+.z0:	clr.l	(a0)+
+	dbra	d0,.z0
+	lea	n_wc2,a0
+	lea	cm_saves,a1
+	move.l	#8*CM_REC,d1
+	bsr	cm_read_file
+	lea	cm_saves,a0
+	lea	cm_tr_list,a1
+	moveq	#0,d1				; (the record)
+	moveq	#0,d2				; (the lines)
+.f:	tst.w	(a0)
+	beq	.f1
+	move.w	d1,(a1)+
+	addq.w	#1,d2
+.f1:	add.w	#CM_REC,a0
+	addq.w	#1,d1
+	cmp.w	#8,d1
+	blo	.f
+	move.w	d2,cm_tr_n
+	beq	.none
+	bsr	cm_pick
+	tst.w	d0
+	bmi	.no
+	bsr	cm_tr_pilot
+	lea	cm_names,a0
+	moveq	#CM_NAMES/4-1,d0
+.z:	clr.l	(a0)+
+	dbra	d0,.z
+	move.l	a3,a0				; (9522, 4633 ; 950A, 464C ; 94F2, 4665 : the scenes' copies from cm_names, cm_flow)
+	lea	cm_names,a1
+	bsr	.name
+	lea	$19(a3),a0
+	lea	cm_names+$19,a1
+	bsr	.name
+	lea	$32(a3),a0
+	lea	cm_names+$32,a1
+	bsr	.name
+	move.b	#CM_RANK0,cm_names+CM_RANK	; (4672 = 5)
+	move.b	CM_FLOWN(a3),cm_names+CM_FLOWN	; (4674, 4676 : his missions, his kills)
+	move.b	CM_FLOWN+1(a3),cm_names+CM_FLOWN+1
+	move.b	CM_KILLS(a3),cm_names+CM_KILLS
+	move.b	CM_KILLS+1(a3),cm_names+CM_KILLS+1
+	bsr	cm_new_pilot
+	moveq	#1,d0
+	bsr	cm_autosave
+	moveq	#1,d0
+	bra	.r
+.none:	bsr	cm_none
+.no:	moveq	#0,d0
+.r:	movem.l	(sp)+,d2-d7/a2-a4
+	rts
+.name:	moveq	#$19-2,d0
+.n:	move.b	(a0)+,(a1)+
+	dbeq	d0,.n
+	rts
+; d0.w = a line of the list -> a3 = its pilot's names (the record + 2)
+cm_tr_pilot:
+	add.w	d0,d0
+	lea	cm_tr_list,a3
+	move.w	(a3,d0.w),d0
+	mulu.w	#CM_REC,d0
+	lea	cm_saves+2,a3
+	add.l	d0,a3
+	rts
+	else
+
 ; 0x36dad : a pilot of Wing Commander I (or of its Secret Missions) taken as the new player -> d0.w = 1, 0 : none
 ; (0x3678b the game, 0x3693a its file, the records read as 0x36e0c, 0x35b68 the list, then his first name)
 cm_transfer:
@@ -1240,7 +1322,7 @@ cm_transfer:
 	lea	$e(a3),a0
 	lea	cm_names+$32,a1
 	bsr	.name
-	move.b	#CM_RANK0,cm_names+CM_RANK	; (4668 = 2 ; SO1 : 5, 0x36f58, 0x3708c)
+	move.b	#CM_RANK0,cm_names+CM_RANK	; (4668 = 2)
 	move.b	$20(a3),cm_names+CM_FLOWN	; 466A, 466C : his missions, his kills
 	move.b	$21(a3),cm_names+CM_FLOWN+1
 	move.b	$22(a3),cm_names+CM_KILLS
@@ -1264,6 +1346,7 @@ cm_short:
 .k:	lea	t_short,a0
 	move.l	(a0,d0.w*4),a0
 	bra	cm_cat
+	endif
 
 ; d7.w = the line under the cursor, -1 : none -> the cursor's shape (the cross over a line ; 0x52d9f)
 cm_cross:
@@ -1485,8 +1568,13 @@ cm_wld_read:
 cm_none:
 	bsr	cm_input_new
 .l:	bsr	cm_form
+	if	CM_CAMPAIGN=1			; (SO1's 0x369a5 : font 1, no cursor)
+	TXT	t_none,80,60,#CM_DIM
+	bsr	cm_present_bare
+	else
 	TXT2	t_none,80,60,#CM_DIM
 	bsr	cm_present
+	endif
 	bsr	cm_input
 	tst.l	d0
 	beq	.l
@@ -1557,6 +1645,31 @@ cm_pick:
 	moveq	#50,d1
 	bsr	.at
 	move.w	d6,d0
+	if	CM_CAMPAIGN=1
+	bsr	cm_tr_pilot			; (SO1 : a pilot of SAVEGAME.WC2 ; his rank : 81D2's, CAPT., whatever his)
+	lea	cm_line,a1
+	lea	t_s2,a0
+	bsr	cm_cat
+	move.b	#' ',(a1)+
+	move.b	#'"',(a1)+
+	lea	$32(a3),a0
+	bsr	cm_cat
+	move.b	#'"',(a1)+
+	move.b	#' ',(a1)+
+	lea	$19(a3),a0
+	bsr	cm_cat
+	moveq	#60,d1
+	bsr	.at
+	move.b	CM_FLOWN+1(a3),d0
+	lsl.w	#8,d0
+	move.b	CM_FLOWN(a3),d0
+	bsr	cm_number
+	move.w	#196,d1
+	bsr	.at
+	move.b	CM_KILLS+1(a3),d0
+	lsl.w	#8,d0
+	move.b	CM_KILLS(a3),d0
+	else
 	add.w	d0,d0
 	lea	cm_tr_list,a0
 	move.w	(a0,d0.w),d0
@@ -1584,6 +1697,7 @@ cm_pick:
 	move.b	$23(a3),d0
 	lsl.w	#8,d0
 	move.b	$22(a3),d0
+	endif
 	bsr	cm_number
 	move.w	#218,d1
 .at:	lea	cm_line,a0
@@ -2735,6 +2849,7 @@ n_roland:	dc.b	"MUSIC.R00",0
 n_start:	dc.b	"GAMEDAT\STARTGLB.00",'0'+CM_CAMPAIGN,0	; (0x3c531 : the campaign's digit)
 	if	CM_CAMPAIGN=1
 n_saves:	dc.b	"SAVEGAME.SO1",0	; (SO1.EXE's)
+n_wc2:	dc.b	"SAVEGAME.WC2",0	; (its transfer : Wing Commander II's pilots, 8220)
 	else
 n_saves:	dc.b	"SAVEGAME.WC2",0
 	endif

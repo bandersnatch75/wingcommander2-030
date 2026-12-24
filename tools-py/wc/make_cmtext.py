@@ -97,7 +97,7 @@ def block1():
 
 def main():
     import os
-    camp = int(os.environ.get("CAMPAIGN", "0"))
+    camp = int(os.environ.get("CAMPAIGN") or 0)
     a = sys.argv[1:] or ["i"]
     if a[0] == "dat":
         Path(a[1]).write_bytes(block(camp))

@@ -5,6 +5,7 @@
 # class c (14BC + F3 c). A help to read : the listing (addrmap.Exe) is the reference.
 # Usage : decomp.py ADR... (file offsets of functions, hex)
 import re
+import os
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -12,7 +13,7 @@ from addrmap import EXE2, Exe
 
 NEG = {"je": "==", "jne": "!=", "jl": "<", "jle": "<=", "jg": ">", "jge": ">=", "jb": "<u", "jbe": "<=u", "ja": ">u", "jae": ">=u",
        "js": "<", "jns": ">="}
-E = Exe(EXE2)
+E = Exe(os.environ.get("DECOMP_EXE", EXE2))   # (DECOMP_EXE=orig/gog/SO1.EXE : Special Operations 1's ; NAMES, KNOWN : WC2's)
 VECTORS = {0x56FE: "POS", 0x5A46: "SPEED", 0x4D26: "RIGHT", 0x506E: "TOP", 0x53B6: "FRONT"}
 NAMES = {0x64AA: "TYPE", 0x6752: "STATE", 0x670C: "TIMER", 0x672A: "SIDE", 0x641E: "W641E", 0x5D8E: "SPIN", 0x6FFE: "HELD", 0x4B3C: "CLASS",
          0x4768: "SCREEN_X", 0x6392: "OWNER", 0x6306: "HULL", 0x627A: "RADIUS", 0x5F32: "SIZE", 0x46DC: "IMAGE", 0x43C3: "STEPS",

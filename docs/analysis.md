@@ -872,6 +872,17 @@ scripts/loop68_test.sh` (0 gap).
   (`CM_RANKS`, `t_r5`) ; its texts' range moves (`make_cmtext.py` with `CAMPAIGN=1` : each text found by its bytes, `DATA\TEXTS1.DAT`,
   not made by the installer yet ; the transfer of a WC1 pilot's texts are not in SO1.EXE). To confirm : the list of saved games
   with a pilot (the bench does not reach it with a save on its disk).
+- **SO1's transfer** (0x36cce in the personnel database 0x369d5 ; 68030 : `cm_transfer` with `CM_CAMPAIGN=1`) : no game asked, no path :
+  `savegame.wc2` (8220) opened in the game's folder, 8 records read as Wing Commander II writes them (word 0, the names' 60h bytes,
+  the comment's 24h and the variables skipped : the stride takes the gameflow's word 0, 769) ; a record is listed when its word 0 is not
+  0 (the automatic save, record 8, never). The list is 0x35d2a (0x35b68's : title, columns, mouse, keys 0-7) ; each line "CAPT."
+  (81D2 : the short names' third, whatever the pilot's rank) "callsign" last name, missions, kills (names + 41h, 43h). No file or no
+  pilot : 0x369a5, the message in font 1 at (80, 60), no cursor, until an event. The pilot chosen : his record read again,
+  first name, last name, callsign into 9522 / 4633, 950A / 464C, 94F2 / 4665, rank 5, his missions and kills ; no first name asked ;
+  then STARTGLB.001, variable 1 = C880 (1 : also for a new pilot, 0x36f97 ; `cm_new_pilot`), the automatic save.
+  Test : `scripts/so1_transfer_test.sh` (a made-up SAVEGAME.WC2 : `tools-py/wc/so1_transfer.py`, pilots in records 0, 3, 7, 8 ;
+  SO1.EXE in the bench, CAMP through `tools-py/wc/scripts/so1_transfer.txt`) : the list, the line lit, the room, without a file
+  the message : 0 different ; the pilot kept : the same 46h bytes as SO1's 4633 ; variable 1 the same.
 - **CAMP's tests and the scenes' events** (fixed the same day) : `cm_test` dropped a scene's events left when the title polled
   between its click and the introduction's first scene (a menu's poll) : the Escapes were thrown away before the introduction ran ;
   now only once a scene has polled since the last event.
