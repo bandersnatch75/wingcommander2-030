@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import bench
 import flight as f
+import lock
 import loop
 import mission
 import overlays
@@ -652,6 +653,7 @@ def fight(o, nsteps, rnd, rep, out=(0x52FC3, 0x3DB1E, 0x3E523, 0x3DD33, 0x44BC3)
         loop.step(x)
         if x.w(w.END) == 0:
             loop.image(x)
+            lock.step(x)                                # (0xd584's lock : its count draws from 0x16aaa (A904), 0xb2c4)
             w.repair(x)
     for off, h in ((0x736D, begin), (0x659F, event), (0x738E, flown)) if frame else ((0x6658, begin), (0x659F, event), (0x667D, flown)):
         mu.hook_add(UC_HOOK_CODE, h, None, o.lin(off), o.lin(off))

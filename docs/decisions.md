@@ -557,4 +557,7 @@ hardware-tests.md and decisions.md), against WC2 :
   objects 0-67 after each image (`RENDT.SEE`) and `test_render.py` compares it with the model's on the bench's images :
   `STATE=lock scripts/render_test.sh 600 3 2 3` : 2531 objects, 154 projected but outside the window, 0 different ;
   `render_test.sh 300 3 1 3` : 1477, 56, 0. `ONLY=collision loop68` 0 gap.
-- Seen on the way : `test_weapons.py 30 100 4`, part 2 (the player shoots) : 1 gap at A904, the same before this work.
+- Seen on the way : `test_weapons.py 30 100 4`, part 2 (the player shoots) : 1 gap at A904, the same before this work. **The test's** :
+  A904 is the second generator's state (0x16aaa) ; at that step the original drew once more, 0x9b97 from 0xb2c4 (lock.count : the
+  missile's lock counting, `lock.fails`), and the test's model ran the step, the image and the repairs but not `lock.step`. Now
+  `lock.step` after the image, as the loop (test_loop68.fly) : 0 gap (seeds 4 and 1 ; test_ai's fight, test_jumps' journey too).
