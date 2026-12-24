@@ -131,6 +131,23 @@ Keys 1 to 6: test; C: compensation of the fine scrolling; Esc: exit. Photo or vi
 | R5 | Address + fine scrolling (5, C) | to the pixel, straight lines with or without C? | - |
 | R6 | Fine scrolling of the whole screen (6, C) | the same | - |
 
+## S. Sampler on the DSP (`SAMPB16.PRG`, `SAMPB24.PRG`, `SAMPB16L.PRG`, `SAMPB24P.PRG`)
+
+The cost of a music played with digital instruments (study, not in the game) : the 68030 streams each voice's 8-bit
+bytes to the DSP every 1/60 s (`src/sampb.s`), the DSP resamples, pans and mixes them (`src/sam.a56`). Every voice plays
+all the time (a buzz : 16 or 24 triangle waves, the low ones left, the high ones right) for 5 s after 6 s of silence ;
+then the result on the screen and in the program's own file (`SAMPB16.TXT`, `SAMPB24.TXT`, `SAMPB16L.TXT`, `SAMPB24P.TXT`, next to it), a key. The words of a voice go to the DSP without waiting for the
+port (the DSP is faster) ; `SAMPB24P` waits before each word (the safe way, slower). Hatari (bare Falcon, 24 585 Hz) :
+16 voices 68030 11.7 %, DSP 34.8 % ; 24 voices 17.6 %, 52.3 % ; `SAMPB24P` 21.5 %, 55.8 % (the DSP's share counts its
+waits for the 68030's words).
+
+| No. | Test | How | Expected | Result |
+|---|---|---|---|---|
+| S1 | Its cost on a bare Falcon, RGB | each of the four, from the desktop ; bring back the four `.TXT` | the buzz clean for 5 s (no crackle, no stall, no hang) ; the MEASURE lines : 68030 and DSP used | - |
+| S2 | Words without waiting (`SAMPB24` against `SAMPB24P`) | listen to both | the same buzz ; a word lost would make noise or hang `SAMPB24` : then only the waiting way works | - |
+| S3 | Back to the desktop | after each | silence, the desktop's sound working (DSP and matrix given back) | - |
+| S4 | The same with a CT60 | `SAMPB24.PRG` | the same ; the 68030's share lower | - |
+
 ## T. TT030
 
 | No. | Test | How | Expected | Result |

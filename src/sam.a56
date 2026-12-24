@@ -1,0 +1,312 @@
+; sam.a56 - the sampler's mixer on the DSP56001 (first : the bench SAMPB, src/sampb.s ; then the music with samples,
+; tools-py/wc/sampler.py's model). The 68030 keeps the samples (8 bits) and at each tick sends each voice's bytes for
+; that tick ; the DSP resamples them (linear interpolation), applies the voice's left and right volumes, mixes them into a
+; ring that the SSI interrupt sends to the DAC, word by word (left, right ; 16 bits ; the rate is the matrix's).
+; After the work of the series WC1's pa_dsp.a56 (Paula, 4 voices streamed).
+;
+; Protocol (24-bit words through the host port) :
+;   1 = tick : the DSP answers its idle count since the previous tick (b1 : loops waiting for a word, 3 instructions
+;       each), then N (frames to produce) ; then it receives NV (voices this tick), then for each voice :
+;       step (integer), step (fraction, 24 bits), position's fraction, volume left, volume right (fractions),
+;       C (whole bytes advanced in the tick), phase (0 or 1 : bytes before the voice's in the first word), W ; then
+;       W words holding its C + 2 bytes (the second extra : the interpolation's), 2 bytes per word in bits 15-0 (the
+;       first in bits 15-8 ; the 68030 writes only the port's two low bytes : move.w, its samples as they are) :
+;       W = (phase + C + 3) / 2. The DSP is in its loop for them as soon as it has W : they may come without the 68030
+;       waiting for the port (NOPOLL).
+;   2 = stop : the ring cleared, back to the loader's idle loop (no more answers).
+;
+; Memory (on the Falcon external Y:n is P:n below $4000 ; X:n is P:$4000 + n) : the code below P:$200 ; the voices'
+; records in internal Y ; their bytes in X:FLUX (s << 14 after the pass), their slopes in Y:FLUX ; the resampled voice in
+; Y:TEMP ; the ring in X:RING ; FLUX up to X:$3800, Y:$3c00. Registers : r6 (ring, writing), r7 (ring, SSI) reserved ; b1 : the idle count (b saved
+; around the mix).
+
+PBC	equ	$ffe0
+PCC	equ	$ffe1
+HSR	equ	$ffe9
+HRX	equ	$ffeb
+HTX	equ	$ffeb
+CRA	equ	$ffec
+CRB	equ	$ffed
+SSISR	equ	$ffee
+TX	equ	$ffef
+BCR	equ	$fffe
+IPR	equ	$ffff
+
+NVMAX	equ	24
+TV	equ	9		; words a voice (Y internal)
+VOICES	equ	$0
+V_SI	equ	0
+V_SF	equ	1
+V_FR	equ	2
+V_VL	equ	3
+V_VR	equ	4
+V_C	equ	5
+V_PH	equ	6		; the first byte in the first word : 0 or 1
+V_NW	equ	7		; words that follow
+V_SRC	equ	8
+NN	equ	$e0		; Y : frames this tick
+NVT	equ	$e1		; Y : voices this tick
+BSAV	equ	$e2		; Y : b1 during the mix
+
+FLUX	equ	$200		; X and Y : the voices' bytes (up to $3800)
+TEMP	equ	$3c00		; Y : the voice resampled (NMAX frames at most)
+RING	equ	$3800		; X : 2048 words (1024 frames)
+CIBLE	equ	600		; frames kept in the ring
+NMAX	equ	480		; frames a tick at most (FLUX : 24 voices x 1.15 x NMAX bytes)
+
+	org	p:$0
+	jmp	start
+
+	org	p:$10		; SSI transmit, transmit with exception
+	movep	x:(r7)+,x:TX
+	nop
+	movep	x:(r7)+,x:TX
+	nop
+
+	org	p:$40
+start	movep	#0,x:BCR
+	movep	#1,x:PBC
+	ori	#3,mr
+	move	#RING,r7
+	movec	#2047,m7
+	move	#RING,r6
+	movec	#2047,m6
+	clr	a
+	do	#2048,_z
+	move	a,x:(r6)+
+_z
+	movep	#$1f8,x:PCC
+	movep	#$4100,x:CRA	; 16 bits, 2 words a frame
+	movep	#$1800,x:CRB
+_sync	jclr	#6,x:SSISR,_sync
+	jclr	#2,x:SSISR,_sync
+	move	#RING+2047,r7
+	movep	#$3000,x:IPR
+	movep	#$5800,x:CRB
+	andi	#$fc,mr
+	clr	b
+
+loop	jset	#0,x:HSR,_cmd
+	not	b		; (b1 + 1 : not, then neg)
+	neg	b
+	jmp	loop
+_cmd	movep	x:HRX,a
+	move	#>1,x0
+	cmp	x0,a
+	jeq	tick
+	move	#>2,x0
+	cmp	x0,a
+	jeq	cstop
+	jmp	loop
+
+cstop	ori	#3,mr
+	clr	a
+	move	#RING,r0
+	movec	#2047,m0
+	do	#2048,_s
+	move	a,x:(r0)+
+_s
+	movec	#$ffff,m0
+	jmp	loop
+
+; a1 <- a word of the host port ; the wait counted as idle (b)
+read	jset	#0,x:HSR,_r
+	not	b
+	neg	b
+	jmp	read
+_r	movep	x:HRX,a
+	rts
+
+; a1 -> the host port
+send	jclr	#1,x:HSR,send
+	movep	a1,x:HTX
+	rts
+
+tick	move	b1,a		; the idle count, then cleared
+	jsr	send
+	clr	b
+	move	r6,a		; frames in the ring : (r6 - r7) & 2047, / 2
+	move	r7,x0
+	sub	x0,a
+	move	#>$7ff,x0
+	and	x0,a
+	move	#>2*CIBLE+64,x0
+	cmp	x0,a
+	jle	_ok
+	move	r7,a		; (too far ahead : r6 back just after r7)
+	move	#>3,x0
+	add	x0,a
+	move	#>$7fe,x0
+	and	x0,a
+	move	#>RING,x0
+	or	x0,a
+	move	a1,r6
+	clr	a
+_ok	move	a1,a
+	asr	a
+	move	a,x0
+	move	#>CIBLE,a
+	sub	x0,a
+	jge	_pos
+	clr	a
+_pos	move	#>NMAX,x0
+	cmp	x0,a
+	jle	_nm
+	move	x0,a
+_nm	move	a1,y:NN
+	jsr	send
+	jsr	read
+	move	a1,y:NVT
+	move	#VOICES,r0
+	move	#FLUX,r5
+	tst	a
+	jeq	_mix
+	do	a1,_rv
+	jsr	receive
+	move	#TV,n0
+	nop
+	lua	(r0)+n0,r0
+_rv
+_mix	move	y:NN,a		; the N frames cleared, then each voice mixed in
+	tst	a
+	jeq	loop
+	move	b1,y:BSAV
+	asl	a
+	move	r6,r1
+	movec	#2047,m1
+	move	a1,x0
+	clr	a
+	do	x0,_cl
+	move	a,x:(r1)+
+_cl
+	move	y:NVT,a
+	tst	a
+	jeq	_end
+	move	#VOICES,r0
+	do	a1,_mv
+	jsr	voice
+	move	#TV,n0
+	nop
+	lua	(r0)+n0,r0
+_mv
+_end	movec	#$ffff,m1
+	move	y:NN,a		; r6 past the frames
+	asl	a
+	move	a1,n6
+	nop
+	lua	(r6)+n6,r6
+	clr	b
+	move	y:BSAV,b1
+	jmp	loop
+
+; a voice's record and bytes (r0 : its record ; r5 : the bytes' place, advanced)
+receive	move	r0,r1
+	do	#8,_p
+	jsr	read
+	move	a1,y:(r1)+
+_p
+	move	r5,r4		; at once into the words' loop : the 68030 may send them without waiting (NOPOLL)
+	do	a1,_o
+	jclr	#0,x:HSR,*
+	movep	x:HRX,y:(r4)+
+_o
+	move	#V_PH,n0	; V_SRC : the bytes' place + the phase
+	nop
+	move	y:(r0+n0),a
+	move	r5,x0
+	add	x0,a
+	move	a1,y:(r1)+
+	move	#V_NW,n0	; r5 past their 2 x n bytes (X)
+	nop
+	move	y:(r0+n0),a
+	asl	a
+	move	a1,n5
+	nop
+	lua	(r5)+n5,r5
+	rts
+
+; a voice mixed into the ring's N frames (r0 : its record)
+voice	move	#V_SRC,n0	; (0) its words unpacked : Y -> 2 bytes in X (from the word's first byte)
+	nop
+	move	y:(r0+n0),a
+	move	#V_PH,n0
+	nop
+	move	y:(r0+n0),x0
+	sub	x0,a
+	move	a1,r2
+	move	#V_NW,n0
+	move	a1,r3
+	move	y:(r0+n0),x0
+	move	#>$ff0000,x1
+	move	#>$80,y0
+	move	#>$8000,y1
+	do	x0,_u
+	move	y:(r3)+,x0	; (bits 23-16 : whatever the port held)
+	mpy	x0,y0,a
+	move	a0,a
+	and	x1,a
+	move	a1,x:(r2)+
+	mpy	x0,y1,a
+	move	a0,x:(r2)+
+_u
+	move	#V_SRC,n0	; (1) its bytes : s << 14 in X, 2 x the slope to the next in Y
+	nop
+	move	y:(r0+n0),r2
+	move	#V_C,n0
+	nop
+	move	y:(r0+n0),a
+	move	#>1,x0
+	add	x0,a
+	move	a1,x0		; C + 1 slopes
+	move	r2,r3
+	move	x:(r2),a
+	asr	a
+	asr	a
+	move	a,x:(r2)+
+	do	x0,_d
+	move	x:(r2),b
+	asr	b
+	asr	b
+	move	b,x:(r2)+
+	sub	a,b	b,x0
+	asl	b	x0,a
+	move	b,y:(r3)+
+_d
+	move	#V_SRC,n0	; (2) resampled into Y:TEMP : a = position (a1 bytes, a0 fraction), x = step
+	nop
+	move	y:(r0+n0),r2
+	move	#V_SI,n0
+	nop
+	move	y:(r0+n0),x1
+	move	#V_SF,n0
+	nop
+	move	y:(r0+n0),x0
+	move	#V_FR,n0
+	clr	a
+	move	y:(r0+n0),a0
+	move	#TEMP,r4
+	move	y:NN,n5
+	do	n5,_rs
+	move	a1,n2
+	move	a0,b
+	lsr	b	y:(r2+n2),y0
+	move	b1,y1
+	move	x:(r2+n2),b
+	mac	y0,y1,b
+	add	x,a	b,y:(r4)+
+_rs
+	move	#V_VL,n0	; (3) into the ring : left += v vl, right += v vr
+	nop
+	move	y:(r0+n0),x0
+	move	#V_VR,n0
+	nop
+	move	y:(r0+n0),x1
+	move	r6,r1
+	move	#TEMP,r5
+	do	n5,_mx
+	move	x:(r1)+,a	y:(r5)+,y0
+	mac	y0,x0,a	x:(r1)-,b
+	mac	y0,x1,b	a,x:(r1)+
+	move	b,x:(r1)+
+_mx
+	rts

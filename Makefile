@@ -8,7 +8,7 @@ PY     := tools/venv/bin/python
 
 # Main program (to be replaced by the game) and test variants (build/tests/)
 GAME  := DEMO
-TESTS := DEMOT BANCMEM RASTEST ECHT ECHT16 PROT16R PROT16RB VOLT VOLTS LOOPT LOOPTS SCENET FLY FLYB FIGHT FIGHTM FIGHTB LOCK LOCKB RENDT RENDTL JUMP RENDTJ MAPT FLY8 FIGHT8 FIGHT8B RENDT8 RENDTL8 RENDTJ8
+TESTS := SAMPB16 SAMPB24 SAMPB16L SAMPB24P DEMOT BANCMEM RASTEST ECHT ECHT16 PROT16R PROT16RB VOLT VOLTS LOOPT LOOPTS SCENET FLY FLYB FIGHT FIGHTM FIGHTB LOCK LOCKB RENDT RENDTL JUMP RENDTJ MAPT FLY8 FIGHT8 FIGHT8B RENDT8 RENDTL8 RENDTJ8
 
 all: build/$(GAME).PRG $(TESTS:%=build/tests/%.PRG)
 
@@ -100,6 +100,16 @@ build/tests/OPLT68.PRG: src/oplt68.s src/opl68.i src/falcon.i build/data/oplt68.
 build/data/opl68tab.i: tools-py/wc/make_opl68.py tools-py/wc/opl2.py
 	@mkdir -p $(@D)
 	$(PY) tools-py/wc/make_opl68.py $@
+# The sampler's cost (src/sam.a56, docs/hardware-tests.md S) : SAMPB16 / SAMPB24 voices, SAMPB16L at 16 390 Hz, SAMPB24P : the
+# port polled before each word (-DSINK : the words to RAM, the 68030's own cost)
+build/tests/SAMPB16.PRG build/tests/SAMPB24.PRG build/tests/SAMPB16L.PRG build/tests/SAMPB24P.PRG: src/sampb.s src/falcon.i build/data/sam.dsp build/data/loader.boot
+	@mkdir -p $(@D) emu/hd
+	$(VASM) $(VFLAGS) $(OPTS) $(SAMPB_$(notdir $(basename $@))) -o $@ $<
+	cp $@ emu/hd/
+SAMPB_SAMPB16 := -DNV=16 -DNOPOLL
+SAMPB_SAMPB24 := -DNV=24 -DNOPOLL
+SAMPB_SAMPB16L := -DNV=16 -DRATE16 -DNOPOLL
+SAMPB_SAMPB24P := -DNV=24
 build/tests/OPLT.PRG: src/oplt.s src/falcon.i build/data/oplt.bin build/data/opl.dsp build/data/loader.boot
 	@mkdir -p $(@D) emu/hd
 	$(VASM) $(VFLAGS) $(OPTS) -o $@ $<
