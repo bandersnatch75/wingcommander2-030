@@ -13,6 +13,10 @@ explain the choices to the owner in French.
   C: of the Falcon, flat).
 - `scripts/fresh.sh [FOLDER]`: a player's first start in a window : a clean drive (`build/fresh/hd`) with only the GOG copy and the
   released programs (CAMP with the sound's choice, FLIGHT, FLIGHT8, FSCENE), no `DATA\` : install, opening, campaign (`KEEP=1` : the drive kept).
+- **Release** : `scripts/release.sh VERSION` (readme.txt of that version, clean tree : `build/release/WC2/` = WC2.PRG (CAMP with SND_MENU), FLIGHT,
+  FLIGHT8, FSCENE, README/LICENSE/LGPL.TXT ; audited ; `wingcommander2-030-VERSION.zip`), then `scripts/release-check.sh` (the install, then the 4 key
+  configurations and the TT : `shots/rcheck/*.png`, look at them all ; ~10 min), `git tag -a vVERSION`, the audit `--since origin/main` at 0, `git push origin
+  master:main` with the tag, `gh release create` (repository bandersnatch75/wingcommander2-030, public).
 - `scripts/run.sh [PROG.PRG]`: Hatari in a window (interactive use); `JOYPAD=1`: joypad A
   emulated on the keyboard.
 - `scripts/shot.sh [PROG.PRG] [VBL] [out.png]`: capture without a window after N VBLs (50/s), in
