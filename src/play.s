@@ -14,7 +14,9 @@
 PRE_VIDEO	equ	1
 	endc
 	ifd	CAMPAIGN		; (the installer first : campinst.i)
+	ifnd	PRE_VIDEO		; (with SND_MENU too : the release's CAMP)
 PRE_VIDEO	equ	1
+	endc
 	endc
 WIN_X0		equ	0			; (the TT : the PC's whole width copied by tt_show)
 WIN_W		equ	320

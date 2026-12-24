@@ -11,6 +11,8 @@ explain the choices to the owner in French.
   variants, tools), data generated in `build/data/` (the release's data files go into a `DATA`
   subfolder, read as `DATA\NAME.EXT`: FRAMEWORK.md section 10); everything is copied to `emu/hd/` (= drive
   C: of the Falcon, flat).
+- `scripts/fresh.sh [FOLDER]`: a player's first start in a window : a clean drive (`build/fresh/hd`) with only the GOG copy and the
+  released programs (CAMP with the sound's choice, FLIGHT, FLIGHT8, FSCENE), no `DATA\` : install, opening, campaign (`KEEP=1` : the drive kept).
 - `scripts/run.sh [PROG.PRG]`: Hatari in a window (interactive use); `JOYPAD=1`: joypad A
   emulated on the keyboard.
 - `scripts/shot.sh [PROG.PRG] [VBL] [out.png]`: capture without a window after N VBLs (50/s), in
