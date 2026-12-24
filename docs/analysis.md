@@ -963,5 +963,8 @@ scripts/loop68_test.sh` (0 gap).
   in (0x8fe1(1, B446) : B34E) : the display. Seen as returning to view 0 in the fifth series' ship (`STATE=lock test_views.py`, 7 gaps on
   46CD) ; `instruments.target_first`, `in_screens` (instr.i) ; `test_loop68`'s instruments cases make that screen changed, 4696, 70A8 /
   70D0, the lock's words (0 gap).
-- Already there, not from the views (2026-12-24) : `ONLY=launch scripts/loop68_test.sh` : 2 gaps of 30 (case 3 : the place of the fighter
-  launched), the same with LOOPT built from before the views ; to look at.
+- `ONLY=launch scripts/loop68_test.sh`'s 2 gaps of 30 (2026-12-24) : the test's state, not the code. The launched fighter takes its place in
+  the formation of its pilot's top leader (0x323e3 : sector +1D of that leader, then its offset), and test_ai's `carrier` chose pilots by
+  their own sector only : a leader in sector 22 (or 114...) reads a "sector" record inside the pilots' table (7AA9), outside state68's map :
+  the 68030 and the model read different bytes there. No mission has such a pilot (checked on the 48 starts : every pilot of a ship, and
+  his leaders, in sectors 0 to 9) : `test_ai.leaders_placed` ; 0 gap since (2 x launch in loop68, test_ai launch against the original).

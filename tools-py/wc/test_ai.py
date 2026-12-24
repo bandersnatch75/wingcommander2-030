@@ -366,6 +366,19 @@ ONE = {
 }
 
 
+def leaders_placed(m, p):
+    """Pilot p and the leaders above him (+38) : each in a sector of the mission (0 to 9 ; a sector beyond reads the pilots'
+    records : as in no mission, checked on the 48 starts)."""
+    for _ in range(12):
+        q = ai.PILOTS + 60 * p
+        if not 0 <= m.b(q + 0x1D) < 10:
+            return False
+        if m.b(q + 0x38) == -1:
+            return True
+        p = m.b(q + 0x38) & 0xFF
+    return False
+
+
 def carrier(m, rnd):
     """A carrier (0x533d6) about to launch : its count near its end, a fighter of its side and an enemy, often."""
     i = someone(m, rnd, (13, 14))[0]
@@ -389,8 +402,9 @@ def carrier(m, rnd):
         if not -1 <= m.w(ai.STYLE + 2 * j) <= 4:
             m.sw(ai.STYLE + 2 * j, rnd.choice([-1, 0, 1, 2, 3, 4]))
         p = m.w(0x6E1E + 2 * j)
-        good = [q for q in range(10) if m.w(ai.PILOTS + 60 * q + 0x35) <= 5 and 0 <= m.b(ai.PILOTS + 60 * q + 0x1D) < 10]
-        if p not in good:                               # (the mission's own pilots : a sector of theirs, an order up to 5)
+        good = [q for q in range(10) if m.w(ai.PILOTS + 60 * q + 0x35) <= 5 and leaders_placed(m, q)]
+        if p not in good:                               # (the mission's own pilots : a sector of theirs, an order up to 5 ; their
+                                                        #  leaders' too : the formation's place, 0x323e3, reads the top one's sector)
             m.sw(0x6E1E + 2 * j, rnd.choice(good))
     if rnd.random() < 0.2:
         for j in range(1, 10):
