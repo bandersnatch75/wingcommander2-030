@@ -1,0 +1,91 @@
+; Copyright (C) 2026 plageman75. Licence : GNU LGPL, version 2.1 or later (LICENSE-LGPL), not the MIT licence of the rest.
+; opl_def.a56 - the OPL2 on the DSP (opl.a56) : its constants and internal memory, shared with osam.a56. The external
+; addresses (its tables, rings) : the program that includes it.
+; Memory : per sample in internal X, Y, the rest in external Y, above the code : on the Falcon external Y:n is P:n
+; (n < $4000 ; Y:$4000 is Y:0 again) and X:n is P:$4000 + n.
+
+PBC	equ	$ffe0
+HSR	equ	$ffe9
+HRX	equ	$ffeb
+HTX	equ	$ffeb
+BCR	equ	$fffe
+PCC	equ	$ffe1
+HCR	equ	$ffe8
+CRA	equ	$ffec
+CRB	equ	$ffed
+SSISR	equ	$ffee
+TX	equ	$ffef
+IPR	equ	$ffff
+
+CH	equ	$10		; X : phase M, mask, gain M, phase C, mask, gain C (6 words) ; Y : inc M, wave M, conn, inc C, wave C (5)
+FBV	equ	$48		; X : feedback, its factor, per channel
+PREV	equ	$50		; Y : the modulator's last output, per channel
+OUTB	equ	$5a		; X : the block's samples
+V_LEV	equ	$6a		; X : variables
+V_R	equ	$6b
+V_CLK	equ	$6c
+V_TQ	equ	$6d
+V_TREM	equ	$6e
+V_VM	equ	$6f
+V_VSH	equ	$70
+V_VNEG	equ	$0		; (short address : jclr)
+V_VPOS	equ	$71
+V_WSE	equ	$72
+V_H	equ	$73
+V_D	equ	$74
+V_WP	equ	$75		; the DAC's ring : next word written
+V_RD	equ	$76		; the writes' ring : next word read
+V_WN	equ	$77
+V_TGL	equ	$78
+V_SR	equ	$7c		; (79-7b : opl_realtime.py) the speech's ring : next sample read, next written, the fraction of the read (23 bits)
+V_SW	equ	$7d
+V_SF	equ	$7e
+V_DK	equ	$7f		; the music's gain : down to DK_MIN while the speech plays (its ring not empty), back up after
+DK_MIN	equ	$400000		; half : the voices over the music (the music is near the DAC's range, the speech at half of it)
+DK_DN	equ	$40000		; per block : down in 16 blocks (10 ms)
+DK_UP	equ	$2aab		; per block : up in 384 blocks (250 ms)
+
+
+OPSZ	equ	32
+CHSZ	equ	32
+O_H	equ	0		; the update's address (fast part : O_H to O_AMK, in the order read)
+O_DEL	equ	1		; its delta : of the level, or attack's factor
+O_SLQ	equ	2		; sustain level << 16
+O_LEV	equ	3
+O_TLK	equ	4		; GAINT + TL x 4 + KSL
+O_AMK	equ	5		; tremolo : $800000 (mac by -1) or 0
+O_VIB	equ	6
+O_EGT	equ	7
+O_KSRO	equ	8		; word of the channel : ksv (2) or ksv >> 2 (3)
+O_MULT	equ	9
+O_R0	equ	10		; the rates, by stage : attack, decay, sustain (0 if EGT), release
+O_SUS	equ	12
+O_RR	equ	13
+O_TL4	equ	14
+O_KSLO	equ	15		; word of the channel : KSL, shifted
+O_WFB	equ	16		; its wave
+O_GEN	equ	17
+O_CHP	equ	18		; its channel's words
+O_YP	equ	19		; Y : its increment, then its wave
+O_PHP	equ	20		; X : its phase
+
+C_FNUM	equ	0
+C_BLOCK	equ	1
+C_KSV	equ	2
+C_KSL	equ	4		; 4 words : >> 8, >> 1, >> 2, >> 0
+C_KEY	equ	8
+C_K	equ	9		; feedback factor
+C_CONN	equ	10
+C_D	equ	11		; vibrato's range
+C_FD	equ	12		; ksv, KSL, range to compute again
+C_OPM	equ	13		; its modulator's words (the carrier's : OPSZ on)
+C_XK	equ	14		; X : its factor
+C_YC	equ	15		; Y : its connection
+C_B0	equ	16		; the last value of its B0 (the driver writes A0, B0 at every tick, 80 % of them the same)
+
+STEPQ	equ	8283		; the chip's steps per block, 8 bits of fraction : 16 x 49716 / 24585
+TQMAX	equ	3440640		; 210 << 14
+SCALE8	equ	4240896		; 16566 << 8
+LEVCL	equ	$1f8000		; the level's limit
+OUTK	equ	$6000		; the output's knee : 75 % of the DAC's range
+LEVMAX	equ	$1ff000

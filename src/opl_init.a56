@@ -1,0 +1,186 @@
+; Copyright (C) 2026 plageman75. Licence : GNU LGPL, version 2.1 or later (LICENSE-LGPL), not the MIT licence of the rest.
+; opl_init.a56 - the OPL2 on the DSP : its memory cleared, operators and channels set (o_init), the tables by register
+; (rg_build).
+o_init	clr	a			; (the real DSP's memory is not cleared)
+	move	#0,r0
+	move	#0,r4
+	do	#$100,i_1
+	move	a,x:(r0)+
+	move	a,y:(r4)+
+i_1	move	#OPS,r4
+	nop
+	do	#$400,i_2
+	move	a,y:(r4)+
+	nop
+i_2	move	#>$ffffff,x0		; (a first position of the vibrato)
+	move	x0,x:V_VPOS
+	move	#CH,r0			; the masks
+	move	#>$3ff,x0
+	move	#3,n0
+	do	#18,i_3
+	move	(r0)+
+	move	x0,x:(r0)+n0
+	move	(r0)-
+i_3	move	#OPS,r3			; operators, channels : level at its end, release, mult 1...
+	move	#CHS,r5
+	move	#>CH,y0			; its phase
+	move	#>CH,y1			; its increment
+	move	#OPSZ,n3
+	do	#9,i_5
+	move	r3,x0
+	move	#C_OPM,n5
+	nop
+	move	x0,y:(r5+n5)
+	move	y1,a			; its connection : Y 2 on
+	move	#>2,x0
+	add	x0,a
+	move	#C_YC,n5
+	nop
+	move	a1,y:(r5+n5)
+	jsr	i_op			; modulator
+	move	y0,a			; its phase, increment : 3 on
+	move	#>3,x0
+	add	x0,a
+	move	a1,y0
+	move	y1,a
+	add	x0,a
+	move	a1,y1
+	jsr	i_op			; carrier
+	move	y0,a			; next channel : 3, 2 on
+	move	#>3,x0
+	add	x0,a
+	move	a1,y0
+	move	y1,a
+	move	#>2,x0
+	add	x0,a
+	move	a1,y1
+	move	r5,a
+	move	#>CHSZ,x0
+	add	x0,a
+	move	a1,r5
+	nop
+i_5	move	#CHS+C_XK,r5		; the factors' addresses
+	move	#FBV+1,r0
+	move	#CHSZ,n5
+	move	#2,n0
+	do	#9,i_6
+	move	r0,x0
+	move	x0,y:(r5)+n5
+	move	(r0)+n0
+	nop
+i_6	rts
+i_op	move	r3,r4			; r3 : one operator's words -> the next's ; y0 phase, y1 increment, r5 channel
+	move	#O_H,n4
+	move	#>h_slow,x0
+	move	x0,y:(r4+n4)
+	move	#O_LEV,n4
+	move	#>LEVMAX,x0
+	move	x0,y:(r4+n4)
+	move	#O_GEN,n4
+	move	#>3,x0
+	move	x0,y:(r4+n4)
+	move	#O_KSRO,n4
+	nop
+	move	x0,y:(r4+n4)
+	move	#O_KSLO,n4
+	move	#>C_KSL,x0
+	move	x0,y:(r4+n4)
+	move	#O_MULT,n4
+	move	#>1,x0			; (MULT's 0 : the chip's half)
+	move	x0,y:(r4+n4)
+	move	#O_WFB,n4
+	move	#>WAVES,x0
+	move	x0,y:(r4+n4)
+	move	#O_CHP,n4
+	move	r5,x0
+	move	x0,y:(r4+n4)
+	move	#O_PHP,n4
+	nop
+	move	y0,y:(r4+n4)
+	move	#O_YP,n4
+	nop
+	move	y1,y:(r4+n4)
+	move	(r3)+n3
+	rts
+; the tables by register, from OPMAP
+rg_build
+	clr	a
+	move	#REGP,r4
+	move	#REGH,r5
+	move	#>wr_x,x0
+	do	#256,g_1
+	move	a,y:(r4)+
+	move	x0,y:(r5)+
+g_1	move	#REGH+1,r5
+	move	#>wr_01,x0
+	move	x0,y:(r5)
+	move	#>$20,x1
+	move	#>wr20,y0
+	jsr	rg_fam
+	move	#>$40,x1
+	move	#>wr40,y0
+	jsr	rg_fam
+	move	#>$60,x1
+	move	#>wr60,y0
+	jsr	rg_fam
+	move	#>$80,x1
+	move	#>wr80,y0
+	jsr	rg_fam
+	move	#>$e0,x1
+	move	#>wre0,y0
+	jsr	rg_fam
+	move	#>$a0,x1
+	move	#>wr_a0,y0
+	jsr	rg_ch
+	move	#>$b0,x1
+	move	#>wr_b0,y0
+	jsr	rg_ch
+	move	#>$c0,x1
+	move	#>wr_c0,y0
+	jmp	rg_ch
+; registers x1 + 0 to 31 : handler y0, its operator's words
+rg_fam	move	#OPMAP,r1
+	move	x1,a
+	move	#>REGH,x0
+	add	x0,a
+	move	a1,r5
+	move	x1,a
+	move	#>REGP,x0
+	add	x0,a
+	move	a1,r4
+	do	#32,g_2
+	move	y:(r1)+,a
+	tst	a
+	jmi	g_3
+	move	y0,y:(r5)
+	move	a1,x0			; x OPSZ : 2 x x x 16, in a0
+	move	#>16,y1
+	mpy	x0,y1,a
+	move	a0,x0
+	clr	a
+	move	x0,a1
+	move	#>OPS,x0
+	add	x0,a
+	move	a1,y:(r4)
+g_3	move	(r4)+
+	move	(r5)+
+	nop
+g_2	rts
+; registers x1 + 0 to 8 : handler y0, its channel's words
+rg_ch	move	#CHS,r1
+	move	#CHSZ,n1
+	move	x1,a
+	move	#>REGH,x0
+	add	x0,a
+	move	a1,r5
+	move	x1,a
+	move	#>REGP,x0
+	add	x0,a
+	move	a1,r4
+	do	#9,g_4
+	move	y0,y:(r5)+
+	move	r1,x0
+	move	x0,y:(r4)+
+	move	(r1)+n1
+	nop
+g_4	rts

@@ -131,7 +131,7 @@ Keys 1 to 6: test; C: compensation of the fine scrolling; Esc: exit. Photo or vi
 | R5 | Address + fine scrolling (5, C) | to the pixel, straight lines with or without C? | - |
 | R6 | Fine scrolling of the whole screen (6, C) | the same | - |
 
-## S. Sampler on the DSP (`SAMPB16.PRG`, `SAMPB24.PRG`, `SAMPB16L.PRG`, `SAMPB24P.PRG`)
+## S. Sampler on the DSP (`SAMPB16.PRG`, `SAMPB24.PRG`, `SAMPB16L.PRG`, `SAMPB24P.PRG` ; with the OPL2 : `OSAMB13.PRG`, `OSAMB16.PRG`)
 
 The cost of a music played with digital instruments (study, not in the game) : the 68030 streams each voice's 8-bit
 bytes to the DSP every 1/60 s (`src/sampb.s`), the DSP resamples, pans and mixes them (`src/sam.a56`). Every voice plays
@@ -147,6 +147,18 @@ waits for the 68030's words).
 | S2 | Words without waiting (`SAMPB24` against `SAMPB24P`) | listen to both | the same buzz ; a word lost would make noise or hang `SAMPB24` : then only the waiting way works | - |
 | S3 | Back to the desktop | after each | silence, the desktop's sound working (DSP and matrix given back) | - |
 | S4 | The same with a CT60 | `SAMPB24.PRG` | the same ; the 68030's share lower | - |
+
+**With the OPL2 on the same DSP** (`OSAMB13.PRG`, `OSAMB16.PRG` : `src/osamb.s`, `src/osam.a56` ; docs/decisions.md 2026-12-24, the effects
+capped at 4 OPL2 channels) : 1 s of silence, then 4 OPL2 notes held (a chord, 6 s), then the chord and 13 or 16 voices (the buzz, 5 s) ; the
+result on the screen and in `OSAMB13.TXT` / `OSAMB16.TXT`. Hatari (bare Falcon) : the 4 channels 19.0 % of the DSP ; with 13 voices 47.2 %
+(68030 8.8 %), 16 voices 53.8 % (10.8 %). The real DSP is about twice as slow : 13 voices should just fit, 16 not (then : crackles,
+or the chord and buzz slowed down, and a DSP share near 100 %).
+
+| No. | Test | How | Expected | Result |
+|---|---|---|---|---|
+| S5 | The OPL2 and 13 voices, bare Falcon, RGB | `OSAMB13.PRG` from the desktop ; bring back `OSAMB13.TXT` | the chord clean, then chord and buzz clean for 5 s ; the MEASURE lines | - |
+| S6 | The OPL2 and 16 voices | `OSAMB16.PRG` ; bring back `OSAMB16.TXT` | clean, or crackling : say which (the DSP's share tells the margin) | - |
+| S7 | Back to the desktop | after each | silence, the desktop's sound working | - |
 
 ## T. TT030
 

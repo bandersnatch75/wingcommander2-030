@@ -29,8 +29,9 @@ MEM = {"P": 0, "X": 1, "Y": 2}
 
 def assemble(src):
     """-> (list of (memory, address, value), symbols {name: address})."""
-    out = os.path.splitext(src)[0] + ".lod.tmp"
-    r = subprocess.run([A56, "-o", out, src], capture_output=True, text=True)
+    out = os.path.abspath(os.path.splitext(src)[0] + ".lod.tmp")
+    r = subprocess.run([A56, "-o", out, os.path.basename(src)], capture_output=True, text=True,
+                       cwd=os.path.dirname(os.path.abspath(src)))   # (from the source's folder : its includes)
     errors = re.search(r"errors=(\d+)", r.stdout)
     if r.returncode or not errors or int(errors.group(1)):
         lines = (r.stdout + r.stderr).splitlines()
@@ -66,8 +67,13 @@ def binary(words):
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     words, syms = assemble(src)
-    if "end_int" in syms and syms["end_int"] > 0x200:       # part in internal P (512 words)
-        sys.exit(f"{src} : end_int = ${syms['end_int']:x} : the internal part exceeds P:$1FF")
+    if "int_end" in syms and syms["int_end"] > 0x200:       # the part meant for internal P (512 words) : up to int_end
+        sys.exit(f"{src} : int_end = ${syms['int_end']:x} : the internal part exceeds P:$1FF")
+    seen = {}
+    for mem, addr, _ in words:                              # (an org that goes back over code : a56 says nothing)
+        if (mem, addr) in seen:
+            sys.exit(f"{src} : {mem}:${addr:04x} written twice")
+        seen[(mem, addr)] = 1
     data = binary(words)
     open(dst, "wb").write(data)
     name = os.path.splitext(os.path.basename(dst))[0].upper()

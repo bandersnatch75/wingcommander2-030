@@ -1,0 +1,49 @@
+; Copyright (C) 2026 plageman75. Licence : GNU LGPL, version 2.1 or later (LICENSE-LGPL), not the MIT licence of the rest.
+; opl_gen.a56 - the OPL2 on the DSP : a block of 16 samples, all 9 channels (opl.a56 ; internal P).
+; --- a block's samples ----------------------------------------------------------------------------------------------
+; 31 cycles a channel (conn 0), the same bits as the model : the operators' outputs added after their >> 15
+gen16	move	#>512,y1
+	move	#OUTB,r2
+	move	#2,n3
+	do	#16,g_end
+	clr	b	#<CH,r0
+	move	#<FBV,r3
+	move	#<CH,r4
+	move	#<PREV,r5
+	do	#9,c_end
+	move	x:(r0),x0	y:(r4)+,a	; modulator : phase, increment
+	add	x0,a		x:(r3)+,x1	; (its feedback)
+	move	a1,x0
+	mpy	x0,y1,a		x0,x:(r0)+	; index : phase >> 14
+	add	x1,a		x:(r0)+,x1	y:(r4)+,y0	; (the mask, its wave)
+	and	x1,a
+	add	y0,a
+	move	a1,r1
+	move	x:(r0)+,x1			; gain
+	move	y:(r1),x0
+	mpy	x0,x1,a		y:(r5),x0	; out ; the previous one
+	add	x0,a		x:(r3)-,x1	a,y0	; out + previous ; the factor ; out
+	move	a,x0
+	mpy	x0,x1,a
+	move	a,x:(r3)+n3	y0,y:(r5)+	; next feedback, previous
+	jclr	#0,y:(r4)+,cn0			; out : into the carrier, or the mix (conn)
+	add	y0,b
+	move	#0,y0
+cn0	move	x:(r0),x0	y:(r4)+,a	; carrier
+	add	x0,a
+	move	a1,x0
+	mpy	x0,y1,a		x0,x:(r0)+
+	add	y0,a		x:(r0)+,x1	y:(r4)+,y0
+	and	x1,a
+	add	y0,a
+	move	a1,r1
+	move	x:(r0)+,x1
+	move	y:(r1),x0
+	mpy	x0,x1,a
+	move	a1,x0
+	add	x0,b
+c_end
+	move	b1,x:(r2)+
+	nop
+g_end
+	rts

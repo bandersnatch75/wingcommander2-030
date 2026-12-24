@@ -1,0 +1,106 @@
+; Copyright (C) 2026 plageman75. Licence : GNU LGPL, version 2.1 or later (LICENSE-LGPL), not the MIT licence of the rest.
+; opl_eg.a56 - the OPL2 on the DSP : the update of the envelopes, its fast part (internal P : run every block).
+; --- the update of the envelopes ------------------------------------------------------------------------------------
+eg_update
+	move	x:V_CLK,a		; the clock, the vibrato's position : (clock >> 18) & 7
+	move	#>STEPQ,x0
+	add	x0,a
+	move	a1,x:V_CLK
+	move	a1,x1
+	move	#>32,y1
+	mpy	x1,y1,a
+	move	#>7,x0
+	and	x0,a
+	move	a1,a			; (AND leaves the extension)
+	move	x:V_VPOS,x0
+	cmp	x0,a
+	jeq	eg_v3
+	jsr	eg_vib
+eg_v3	move	x:V_TQ,a		; the tremolo
+	move	#>STEPQ,x0
+	add	x0,a
+	move	#>TQMAX,x0
+	cmp	x0,a
+	jlt	eg_t1
+	sub	x0,a
+eg_t1	move	a1,x:V_TQ
+	move	a1,x0
+	move	#>512,x1		; pos = tq >> 14
+	mpy	x0,x1,a
+	move	a1,x0
+	move	#>105,x1
+	move	x0,a
+	cmp	x1,a
+	jlt	eg_t2
+	move	#>210,a
+	sub	x0,a
+eg_t2	lsr	a			; >> 4
+	lsr	a
+	lsr	a
+	lsr	a
+	move	a1,y0			; (kept for all the operators)
+	move	a1,x:V_TREM
+	move	#CH+2,r0		; its gain, every 3 words
+	move	#3,n0
+	move	#OPS,r3
+	move	#OPSZ-O_AMK-1,n3
+	move	#>2048,y1
+	move	#>LEVCL,b
+	do	#18,eg_end
+	move	y:(r3)+,r1		; its update
+	move	y:(r3)+,x1		; its delta
+	jmp	(r1)
+h_rel	move	y:(r3)+,x0		; (sustain, release)
+	move	y:(r3),a
+	add	x1,a
+	cmp	b,a
+	jge	ef_cl
+eg_gain	move	a,x0	a,y:(r3)+	; a : the level
+	mpy	x0,y1,a		y:(r3)+,x0	; level >> 12 ; GAINT + TL + KSL
+	add	x0,a		y:(r3)+,x0	; its tremolo
+	mac	-x0,y0,a	(r3)+n3
+	move	a1,r1
+	nop
+	move	y:(r1),x0
+	move	x0,x:(r0)+n0
+eg_end
+	rts
+ef_cl	move	#>LEVMAX,a
+	jmp	eg_gain
+h_hold	move	(r3)+			; (the level does not move)
+	move	y:(r3),a
+	jmp	eg_gain
+h_att	move	(r3)+			; attack : a factor of the level
+	move	y:(r3),x0
+	mpy	x0,x1,a
+	move	a1,x1
+	move	x0,a
+	sub	x1,a
+	move	#>4096,x0
+	cmp	x0,a
+	jge	eg_gain
+	clr	a			; its end : the decay, by h_slow next
+	move	#>1,x1
+	jmp	h_stage
+h_dec	move	y:(r3)+,x0		; decay : down to the sustain ?
+	move	y:(r3),a
+	add	x1,a
+	cmp	x0,a
+	jlt	hd_c
+	move	#>2,x1
+	jsr	h_st2
+hd_c	cmp	b,a
+	jge	ef_cl
+	jmp	eg_gain
+h_stage	jsr	h_st2			; x1 the new stage
+	jmp	eg_gain
+h_st2	move	#O_GEN-O_LEV,n1		; (r3 : O_LEV ; keeps a)
+	move	r3,r1
+	nop
+	move	x1,y:(r1+n1)
+	move	#$fffd,n1		; (O_H - O_LEV)
+	move	#>h_slow,x1
+	move	x1,y:(r1+n1)
+	rts
+
+; everything : the old update of an operator ; r3 at O_SLQ, r0 its gain ; the writes' and the stages' way back to the fast ones

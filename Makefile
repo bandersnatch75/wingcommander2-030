@@ -8,7 +8,7 @@ PY     := tools/venv/bin/python
 
 # Main program (to be replaced by the game) and test variants (build/tests/)
 GAME  := DEMO
-TESTS := SAMPB16 SAMPB24 SAMPB16L SAMPB24P DEMOT BANCMEM RASTEST ECHT ECHT16 PROT16R PROT16RB VOLT VOLTS LOOPT LOOPTS SCENET FLY FLYB FIGHT FIGHTM FIGHTB LOCK LOCKB RENDT RENDTL JUMP RENDTJ MAPT FLY8 FIGHT8 FIGHT8B RENDT8 RENDTL8 RENDTJ8
+TESTS := SAMPB16 SAMPB24 SAMPB16L SAMPB24P OSAMB13 OSAMB16 DEMOT BANCMEM RASTEST ECHT ECHT16 PROT16R PROT16RB VOLT VOLTS LOOPT LOOPTS SCENET FLY FLYB FIGHT FIGHTM FIGHTB LOCK LOCKB RENDT RENDTL JUMP RENDTJ MAPT FLY8 FIGHT8 FIGHT8B RENDT8 RENDTL8 RENDTJ8
 
 all: build/$(GAME).PRG $(TESTS:%=build/tests/%.PRG)
 
@@ -110,6 +110,15 @@ SAMPB_SAMPB16 := -DNV=16 -DNOPOLL
 SAMPB_SAMPB24 := -DNV=24 -DNOPOLL
 SAMPB_SAMPB16L := -DNV=16 -DRATE16 -DNOPOLL
 SAMPB_SAMPB24P := -DNV=24
+# The OPL2 and the sampler on one DSP (src/osam.a56, docs/hardware-tests.md S5-S7) : OSAMB13 / OSAMB16 voices ; OSAMT : its frames sent
+# back (scripts/osam_test.sh)
+build/tests/OSAMB13.PRG build/tests/OSAMB16.PRG build/tests/OSAMT.PRG: src/osamb.s src/falcon.i build/data/osam.dsp build/data/opl_tab.bin build/data/loader.boot
+	@mkdir -p $(@D) emu/hd
+	$(VASM) $(VFLAGS) $(OPTS) $(OSAMB_$(notdir $(basename $@))) -o $@ $<
+	cp $@ emu/hd/
+OSAMB_OSAMB13 := -DNV=13
+OSAMB_OSAMB16 := -DNV=16
+OSAMB_OSAMT := -DNV=4 -DOSAMT
 build/tests/OPLT.PRG: src/oplt.s src/falcon.i build/data/oplt.bin build/data/opl.dsp build/data/loader.boot
 	@mkdir -p $(@D) emu/hd
 	$(VASM) $(VFLAGS) $(OPTS) -o $@ $<
@@ -173,6 +182,7 @@ build/tests/PROT16R.PRG build/tests/PROT16RB.PRG: $(PROTO_DEPS)
 	cp $@ emu/hd/
 
 # DSP56001 programs (a56) -> binary for Dsp_ExecProg + constants (build/data/<name>_dsp.i)
+build/data/opl.dsp build/data/osam.dsp: src/opl_def.a56 src/opl_gen.a56 src/opl_eg.a56 src/opl_slow.a56 src/opl_wr.a56 src/opl_init.a56
 build/data/%.dsp: src/%.a56 tools-py/dsp.py
 	@mkdir -p build/data
 	$(PY) tools-py/dsp.py $< $@

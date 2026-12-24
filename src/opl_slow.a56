@@ -1,0 +1,166 @@
+; Copyright (C) 2026 plageman75. Licence : GNU LGPL, version 2.1 or later (LICENSE-LGPL), not the MIT licence of the rest.
+; opl_slow.a56 - the OPL2 on the DSP : h_slow (an operator after a write or a change of stage) and the write wr.
+h_slow	move	(r3)+			; r3 : O_LEV
+	move	#O_CHP-O_LEV,n3
+	nop
+	move	y:(r3+n3),r5
+	move	y:(r3),x0
+	move	x0,x:V_LEV
+	move	#C_FD,n5
+	nop
+	move	y:(r5+n5),a
+	tst	a
+	jeq	sl_k
+	jsr	wr_freq
+sl_k	move	#O_GEN-O_LEV,n3
+	move	#C_KEY,n5
+	move	y:(r3+n3),b
+	move	y:(r5+n5),a
+	tst	a
+	jeq	sl_nok
+	move	#>3,x0			; key on, from the release : the attack
+	cmp	x0,b
+	jne	sl_gen
+	clr	b
+	move	#O_PHP-O_LEV,n3
+	clr	a
+	move	y:(r3+n3),r1
+	move	#O_R0-O_LEV,n3
+	move	a,x:(r1)
+	move	y:(r3+n3),a		; (attack rate 15 : at once)
+	move	#>15,x0
+	cmp	x0,a
+	jne	sl_gen
+	clr	a
+	move	a,x:V_LEV
+	jmp	sl_gen
+sl_nok	move	#>3,b
+sl_gen	move	b1,x0			; r
+	move	#>O_R0-O_LEV,a
+	add	x0,a
+	move	a1,n3
+	nop
+	move	y:(r3+n3),a
+	move	a1,x:V_R
+	asl	a			; rate : r << 2 + ksv (or ksv >> 2), at most 63
+	asl	a
+	move	#O_KSRO-O_LEV,n3
+	nop
+	move	y:(r3+n3),n5
+	nop
+	move	y:(r5+n5),x0
+	add	x0,a
+	move	#>63,x0
+	cmp	x0,a
+	tgt	x0,a
+	move	a1,x1
+	tst	b
+	jne	sl_dec
+	move	#>ATTT,a		; attack
+	add	x1,a
+	move	a1,r1
+	move	x:V_LEV,x0
+	move	y:(r1),x1
+	move	x:V_R,a
+	tst	a
+	jne	sa1
+	move	#0,x1
+sa1	move	x1,x:V_D
+	mpy	x0,x1,a
+	move	a1,x1
+	move	x0,a
+	sub	x1,a
+	move	#>h_att,x1
+	move	x1,x:V_H
+	move	#>4096,x0
+	cmp	x0,a
+	jge	sl_fin
+	clr	a
+	move	#>1,b
+	move	#>h_slow,x1
+	move	x1,x:V_H
+	jmp	sl_fin
+sl_dec	move	#>DECAYT,a
+	add	x1,a
+	move	a1,r1
+	nop
+	move	y:(r1),x1
+	move	x:V_R,a
+	tst	a
+	jne	sd1
+	move	#0,x1			; rate 0 : the level does not move
+	move	x1,x:V_D
+	move	#>h_hold,x1
+	move	x1,x:V_H
+	move	x:V_LEV,a
+	jmp	sl_fin
+sd1	move	x1,x:V_D
+	move	x:V_LEV,a
+	add	x1,a
+	move	#>h_rel,x1
+	move	x1,x:V_H
+	move	#>1,x0			; decay : down to the sustain ?
+	cmp	x0,b
+	jne	sd2
+	move	#>h_dec,x1
+	move	x1,x:V_H
+	move	#$ffff,n3		; (O_SLQ - O_LEV)
+	nop
+	move	y:(r3+n3),x0
+	cmp	x0,a
+	jlt	sd2
+	move	#>2,b
+	move	#>h_slow,x1
+	move	x1,x:V_H
+sd2	move	#>LEVCL,x0
+	cmp	x0,a
+	jlt	sl_fin
+	move	#>LEVMAX,a
+sl_fin	move	a,x:V_LEV		; a the level, b the stage
+	move	#O_GEN-O_LEV,n3
+	nop
+	move	b1,y:(r3+n3)
+	move	#$fffe,n3		; (O_DEL - O_LEV)
+	move	x:V_D,x0
+	move	x0,y:(r3+n3)
+	move	#$fffd,n3		; (O_H - O_LEV)
+	move	x:V_H,x0
+	move	x0,y:(r3+n3)
+	move	#O_TL4-O_LEV,n3		; the attenuation's constant part
+	nop
+	move	y:(r3+n3),a
+	move	#O_KSLO-O_LEV,n3
+	nop
+	move	y:(r3+n3),n5
+	nop
+	move	y:(r5+n5),x0
+	add	x0,a
+	move	#>GAINT,x0
+	add	x0,a
+	move	#O_TLK-O_LEV,n3
+	nop
+	move	a1,y:(r3+n3)
+	move	#O_YP-O_LEV,n3		; the wave
+	nop
+	move	y:(r3+n3),r4
+	move	#O_WFB-O_LEV,n3
+	move	#1,n4
+	move	y:(r3+n3),x0
+	move	x0,y:(r4+n4)
+	jmp	sl_tail
+
+; --- the writes : stored, the operators marked ; h_slow takes them at the next update, as the model ---------------------
+; a1 = register << 8 | value (not the stop)
+wr	move	a1,y0
+	move	#>$8000,x0
+	mpy	x0,y0,a			; a1 : the register
+	move	a1,n1
+	move	#REGH,r1
+	move	#>$ff,x0
+	move	y:(r1+n1),r3
+	move	#REGP,r1
+	move	y0,a
+	move	y:(r1+n1),r5
+	and	x0,a			; a1 : the value
+	jmp	(r3)
+end_int

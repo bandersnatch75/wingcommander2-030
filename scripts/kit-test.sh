@@ -6,8 +6,8 @@
 # Usage: scripts/kit-test.sh [FOLDER]
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/../kit-test/WC2}"
-# only the tests in progress (the shared kit's rule) : the sampler's cost, tests S ; none of them reads the copy's data
-PRGS="${PRGS:-SAMPB16 SAMPB24 SAMPB16L SAMPB24P}"
+# only the tests in progress (the shared kit's rule) : the sampler's cost, alone and with the OPL2, tests S ; none of them reads the copy's data
+PRGS="${PRGS:-SAMPB16 SAMPB24 SAMPB16L SAMPB24P OSAMB13 OSAMB16}"
 make -C "$ROOT" -s || exit 1
 rm -rf "$OUT"; mkdir -p "$OUT"
 for p in $PRGS; do cp "$ROOT/build/tests/$p.PRG" "$OUT/" || exit 1; done

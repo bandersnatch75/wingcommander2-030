@@ -1,0 +1,707 @@
+; Copyright (C) 2026 plageman75. Licence : GNU LGPL, version 2.1 or later (LICENSE-LGPL), not the MIT licence of the rest.
+; osam.a56 - the OPL2 (opl.a56's synthesis, its files included) and the sampler (sam.a56's mixer) on one DSP56001 : the bench of
+; the music with samples (docs/decisions.md 2026-12-24 : the effects on the OPL2, 4 of its channels at most, the music's voices
+; sampled). The 68030 sends everything at its tick (Timer A, 1/60 s) : the OPL2's writes, the speech's bytes, the voices' bytes ;
+; the DSP makes that tick's frames : the OPL2's blocks of 16 samples (a channel whose two operators have no gain is not computed :
+; its phases advanced by 16 steps, its feedback cleared : the same bits as opl2.Light), the speech and the knee as opl.a56's
+; running loop, then each voice mixed in (sam.a56's code, its slope fixed) ; scripts/osam_test.sh : 0 word different from the model ; the SSI sends the ring to the DAC.
+;
+; Protocol (24-bit words through the host port ; the DSP polls it, its idle loops counted in b) :
+;   1 = tick : the DSP answers its idle count since the previous tick, then N (frames to make : a multiple of 16) ; then it
+;       receives NW, NW writes (register << 8 | value), NS, NS bytes of the speech (10 752.7 Hz, unsigned), NV, the voices
+;       (sam.a56's records and words : step integer, step fraction, position's fraction, volume left, volume right, C, phase, W,
+;       then W words of 2 bytes)
+;   3 = the same, then the tick's 2 N ring words sent back (left, right : the test, osamt)
+;   4 = the OPL2's tables (opl.a56's command 1 : GAINT up to OPS)      2 = stop : the ring cleared, the idle loop
+;   5 = the idle count only, nothing made (the measure's base)
+;
+; Memory : internal X, Y $10-$7f : opl.a56's (opl_def.a56) ; $80-$c9 : the active channels side by side (CHA, FBVA, PREVA), the
+; flags, the variables. External Y (= P below $4000) : the code up to $0bff, the OPL2's tables from $0c00 (opl.a56's layout,
+; $1c00 words), the voices' records, TEMP, FLUX's Y ; external X (= P:$4000 on) : the writes, the ring, the speech's ring, FLUX's X.
+; Registers : r6 (ring, writing), r7 (ring, SSI) reserved ; b1 : the idle count (y:BSAV during the work).
+
+
+GAINT	equ	$0c00		; external Y : the OPL2's tables (opl.a56's layout, from $0c00 instead of $1000)
+WAVES	equ	$1100
+DECAYT	equ	$2100
+ATTT	equ	$2140
+OPMAP	equ	$2180
+MULTT	equ	$21a0
+KSLT	equ	$21b0
+POW2T	equ	$21c0
+FBKT	equ	$21c8
+OPS	equ	$2200
+CHS	equ	$2440
+REGH	equ	$2600
+REGP	equ	$2700
+VOICES	equ	$2800		; external Y : the voices' records (TV words each)
+TEMP	equ	$2900		; external Y : a voice resampled (NMAX frames)
+FLUX	equ	$2b00		; external X and Y : the voices' bytes (X), their slopes (Y), up to $3fff
+WRB	equ	$0100		; external X : the tick's writes (1024 at most)
+RING	equ	$0800		; external X : 2048 words (1024 frames), left and right
+SPR	equ	$1000		; external X : the speech's ring, 1024 words ; its samples x 128, signed
+SSTEP	equ	3668913		; 10 752.7 Hz / 24 585 Hz, << 23
+
+	include	"opl_def.a56"
+
+CHA	equ	$80		; X : the active channels' X words (6 each) ; Y : their Y words (5 each)
+FBVA	equ	$b8		; X : their feedback, factor
+PREVA	equ	$b0		; Y : their modulator's last output
+FLG	equ	$c0		; Y : 1 : the channel is computed this block
+NACT	equ	$c9		; Y : how many
+NN	equ	$d0		; Y : frames this tick
+NVT	equ	$d1		; Y : voices this tick
+BSAV	equ	$d2		; Y : b1 during the work
+NBLK	equ	$d3		; Y : blocks left
+NWT	equ	$d4		; Y : writes this tick
+WRP	equ	$d5		; Y : the writes' pointer while wr runs
+BLKCMD	equ	$d6		; Y : the tick's command (1, 3)
+
+NVMAX	equ	24
+TV	equ	9		; words a voice (sam.a56's record)
+VR_SI	equ	0
+VR_SF	equ	1
+VR_FR	equ	2
+VR_VL	equ	3
+VR_VR	equ	4
+VR_C	equ	5
+VR_PH	equ	6
+VR_NW	equ	7
+VR_SRC	equ	8
+CIBLE	equ	600		; frames kept in the ring
+NMAX	equ	432		; frames a tick at most (a multiple of 16)
+
+	org	p:$0
+	jmp	start
+
+	org	p:$10		; SSI transmit, transmit with exception
+	movep	x:(r7)+,x:TX
+	nop
+	movep	x:(r7)+,x:TX
+	nop
+
+; --- internal P : what runs every sample -------------------------------------------------------------------------------
+	org	p:$40
+; gen16's loop on the NACT channels put side by side (gen_act), n1 = NACT > 0
+gen16s	move	#>512,y1
+	move	#OUTB,r2
+	move	#2,n3
+	do	#16,gs_end
+	clr	b	#<CHA,r0
+	move	#<FBVA,r3
+	move	#<CHA,r4
+	move	#<PREVA,r5
+	do	n1,cs_end
+	move	x:(r0),x0	y:(r4)+,a	; modulator : phase, increment
+	add	x0,a		x:(r3)+,x1	; (its feedback)
+	move	a1,x0
+	mpy	x0,y1,a		x0,x:(r0)+	; index : phase >> 14
+	add	x1,a		x:(r0)+,x1	y:(r4)+,y0	; (the mask, its wave)
+	and	x1,a
+	add	y0,a
+	move	a1,r1
+	move	x:(r0)+,x1			; gain
+	move	y:(r1),x0
+	mpy	x0,x1,a		y:(r5),x0	; out ; the previous one
+	add	x0,a		x:(r3)-,x1	a,y0	; out + previous ; the factor ; out
+	move	a,x0
+	mpy	x0,x1,a
+	move	a,x:(r3)+n3	y0,y:(r5)+	; next feedback, previous
+	jclr	#0,y:(r4)+,cs0			; out : into the carrier, or the mix (conn)
+	add	y0,b
+	move	#0,y0
+cs0	move	x:(r0),x0	y:(r4)+,a	; carrier
+	add	x0,a
+	move	a1,x0
+	mpy	x0,y1,a		x0,x:(r0)+
+	add	y0,a		x:(r0)+,x1	y:(r4)+,y0
+	and	x1,a
+	add	y0,a
+	move	a1,r1
+	move	x:(r0)+,x1
+	move	y:(r1),x0
+	mpy	x0,x1,a
+	move	a1,x0
+	add	x0,b
+cs_end
+	move	b1,x:(r2)+
+	nop
+gs_end
+	rts
+
+; OUTB's 16 samples into the ring at x:V_WP : the music ducked while the speech plays, x 3, above OUTK 1/8 of the rest, the
+; speech added, 16 bits on top, left and right (opl.a56's running loop)
+outblk	move	x:V_SR,a
+	move	x:V_SW,x0
+	cmp	x0,a
+	move	x:V_DK,a
+	jeq	ob_dk1
+	move	#>DK_DN,x0
+	sub	x0,a
+	move	#>DK_MIN,x0
+	cmp	x0,a
+	jge	ob_dk2
+	move	x0,a
+	jmp	ob_dk2
+ob_dk1	move	#>DK_UP,x0
+	add	x0,a
+	move	#>$7fffff,x0
+	cmp	x0,a
+	jle	ob_dk2
+	move	x0,a
+ob_dk2	move	a1,x:V_DK
+	move	#>$7fffff,x0
+	cmp	x0,a
+	jeq	ob_dk4
+	move	a1,y0
+	move	#OUTB,r2
+	do	#16,ob_dk3
+	move	x:(r2),x0
+	mpyr	x0,y0,a
+	move	a,x:(r2)+
+ob_dk3
+ob_dk4	move	#OUTB,r2
+	move	x:V_WP,r1
+	movec	#2047,m1
+	move	#>OUTK,y1
+	move	x:V_SR,r4
+	movec	#1023,m4
+	move	x:V_SF,x1
+	move	#>SSTEP,y0
+	do	#16,ob_c1
+	move	x:(r2)+,b
+	tfr	b,a
+	asl	b
+	add	a,b
+	tfr	b,a
+	abs	a
+	cmp	y1,a
+	jlt	ob_c2
+	sub	y1,a
+	rep	#3
+	asr	a
+	add	y1,a
+	tst	b
+	jge	ob_c3
+	neg	a
+ob_c3	tfr	a,b
+ob_c2	move	r4,a
+	move	x:V_SW,x0
+	cmp	x0,a
+	jeq	ob_c4
+	move	x:(r4),x0
+	add	x0,b
+	move	x1,a
+	add	y0,a
+	move	a1,x1
+	bclr	#23,x1
+	jcc	ob_c4
+	move	(r4)+
+ob_c4	rep	#8
+	asl	b
+	move	b,x0
+	move	x0,x:(r1)+
+	move	x0,x:(r1)+
+	nop
+ob_c1	move	r1,x:V_WP
+	movec	#$ffff,m1
+	move	r4,x:V_SR
+	movec	#$ffff,m4
+	move	x1,x:V_SF
+	rts
+
+; a voice mixed into the ring's N frames from r6 (r0 : its record ; m1 = 2047) : sam.a56's
+voice	move	#VR_SRC,n0	; (0) its words unpacked : Y -> 2 bytes in X (from the word's first byte)
+	nop
+	move	y:(r0+n0),a
+	move	#VR_PH,n0
+	nop
+	move	y:(r0+n0),x0
+	sub	x0,a
+	move	a1,r2
+	move	#VR_NW,n0
+	move	a1,r3
+	move	y:(r0+n0),x0
+	move	#>$ff0000,x1
+	move	#>$80,y0
+	move	#>$8000,y1
+	do	x0,vo_u
+	move	y:(r3)+,x0
+	mpy	x0,y0,a
+	move	a0,a
+	and	x1,a
+	move	a1,x:(r2)+
+	mpy	x0,y1,a
+	move	a0,x:(r2)+
+vo_u
+	move	#VR_SRC,n0	; (1) its bytes : s << 14 in X, the slope to the next in Y (sam.a56's : 2 x, twice too steep)
+	nop
+	move	y:(r0+n0),r2
+	move	#VR_C,n0
+	nop
+	move	y:(r0+n0),a
+	move	#>1,x0
+	add	x0,a
+	move	a1,x0
+	move	r2,r3
+	move	x:(r2),a
+	asr	a
+	asr	a
+	move	a,x:(r2)+
+	do	x0,vo_d
+	move	x:(r2),b
+	asr	b
+	asr	b
+	move	b,x:(r2)+
+	sub	a,b	b,x0		; (the slope : the fraction / 2 below, its product x 2 : s + d t)
+	move	x0,a
+	move	b,y:(r3)+
+vo_d
+	move	#VR_SRC,n0	; (2) resampled into Y:TEMP
+	nop
+	move	y:(r0+n0),r2
+	move	#VR_SI,n0
+	nop
+	move	y:(r0+n0),x1
+	move	#VR_SF,n0
+	nop
+	move	y:(r0+n0),x0
+	move	#VR_FR,n0
+	clr	a
+	move	y:(r0+n0),a0
+	move	#TEMP,r4
+	move	y:NN,n5
+	do	n5,vo_rs
+	move	a1,n2
+	move	a0,b
+	lsr	b	y:(r2+n2),y0
+	move	b1,y1
+	move	x:(r2+n2),b
+	mac	y0,y1,b
+	add	x,a	b,y:(r4)+
+vo_rs
+	move	#VR_VL,n0	; (3) into the ring : left += v vl, right += v vr
+	nop
+	move	y:(r0+n0),x0
+	move	#VR_VR,n0
+	nop
+	move	y:(r0+n0),x1
+	move	r6,r1
+	move	#TEMP,r5
+	do	n5,vo_mx
+	move	x:(r1)+,a	y:(r5)+,y0
+	mac	y0,x0,a	x:(r1)-,b
+	mac	y0,x1,b	a,x:(r1)+
+	move	b,x:(r1)+
+vo_mx
+	rts
+
+	include	"opl_eg.a56"
+int_end				; (dsp.py : the internal part ends here)
+
+; --- external P ---------------------------------------------------------------------------------------------------------
+	org	p:$200
+	include	"opl_slow.a56"
+	include	"opl_wr.a56"
+	include	"opl_init.a56"
+
+start	movep	#0,x:BCR
+	movep	#1,x:PBC
+	ori	#3,mr
+	jsr	o_init
+	move	#>$7fffff,x0		; (opl.a56's c_run : the music at full gain, the speech's ring empty)
+	move	x0,x:V_DK
+	move	#>SPR,x0
+	move	x0,x:V_SR
+	move	x0,x:V_SW
+	clr	a
+	move	a,x:V_SF
+	move	#RING,r7
+	movec	#2047,m7
+	move	#RING,r6
+	movec	#2047,m6
+	do	#2048,st_z
+	move	a,x:(r6)+
+st_z
+	movep	#$1f8,x:PCC
+	movep	#$4100,x:CRA		; 16 bits, 2 words a frame
+	movep	#$1800,x:CRB
+st_s	jclr	#6,x:SSISR,st_s
+	jclr	#2,x:SSISR,st_s
+	move	#RING+2047,r7
+	movep	#$3000,x:IPR
+	movep	#$5800,x:CRB
+	andi	#$fc,mr
+	clr	b
+
+loop	jset	#0,x:HSR,lp_cmd
+	not	b		; (b1 + 1 : not, then neg)
+	neg	b
+	jmp	loop
+lp_cmd	movep	x:HRX,a
+	move	#>1,x0
+	cmp	x0,a
+	jeq	tick
+	move	#>3,x0
+	cmp	x0,a
+	jeq	tick
+	move	#>4,x0
+	cmp	x0,a
+	jeq	tables
+	move	#>2,x0
+	cmp	x0,a
+	jeq	cstop
+	move	#>5,x0
+	cmp	x0,a
+	jne	loop
+	move	b1,a		; 5 : the idle count only (the measure's base)
+	jsr	send
+	clr	b
+	jmp	loop
+
+cstop	ori	#3,mr
+	clr	a
+	move	#RING,r0
+	movec	#2047,m0
+	do	#2048,cs_z
+	move	a,x:(r0)+
+cs_z
+	movec	#$ffff,m0
+	andi	#$fc,mr
+	jmp	loop
+
+tables	move	#GAINT,r4		; opl.a56's c_tab
+	nop
+	move	#>OPS-GAINT,x0
+	do	x0,tb_1
+	jsr	read
+	move	a1,y:(r4)+
+	nop
+tb_1	move	b1,y:BSAV
+	jsr	rg_build
+	clr	b
+	move	y:BSAV,b1
+	jmp	loop
+
+; a1 <- a word of the host port ; the wait counted as idle (b)
+read	jset	#0,x:HSR,rd_r
+	not	b
+	neg	b
+	jmp	read
+rd_r	movep	x:HRX,a
+	rts
+; a1 -> the host port
+send	jclr	#1,x:HSR,send
+	movep	a1,x:HTX
+	rts
+
+; --- a tick ---------------------------------------------------------------------------------------------------------------
+tick	move	a1,y:BLKCMD
+	move	b1,a		; the idle count, then cleared
+	jsr	send
+	clr	b
+	move	r6,a		; frames in the ring : (r6 - r7) & 2047, / 2
+	move	r7,x0
+	sub	x0,a
+	move	#>$7ff,x0
+	and	x0,a
+	move	#>2*CIBLE+64,x0
+	cmp	x0,a
+	jle	tk_ok
+	move	r7,a		; (too far ahead : r6 back just after r7)
+	move	#>3,x0
+	add	x0,a
+	move	#>$7fe,x0
+	and	x0,a
+	move	#>RING,x0
+	or	x0,a
+	move	a1,r6
+	clr	a
+tk_ok	move	a1,a
+	asr	a
+	move	a,x0
+	move	#>CIBLE,a
+	sub	x0,a
+	jge	tk_pos
+	clr	a
+tk_pos	move	#>NMAX,x0
+	cmp	x0,a
+	jle	tk_nm
+	move	x0,a
+tk_nm	move	#>$fff0,x0	; (whole blocks)
+	and	x0,a
+	move	a1,a
+	move	a1,y:NN
+	jsr	send
+	jsr	read		; the writes : into WRB
+	move	a1,y:NWT
+	move	#WRB,r4
+	tst	a
+	jeq	tk_w1
+	do	a1,tk_w1
+	jsr	read
+	move	a1,x:(r4)+
+	nop
+tk_w1	jsr	read		; the speech's bytes : into its ring, (byte - 128) x 128
+	tst	a
+	jeq	tk_s1
+	do	a1,tk_s1
+	jsr	read
+	move	#>$ff,x0
+	and	x0,a
+	move	a1,a
+	move	#>128,x0
+	sub	x0,a
+	rep	#7
+	asl	a
+	move	x:V_SW,r3
+	movec	#1023,m3
+	nop
+	move	a1,x:(r3)+
+	movec	#$ffff,m3
+	move	r3,x:V_SW
+tk_s1	jsr	read		; the voices
+	move	a1,y:NVT
+	move	#VOICES,r0
+	move	#FLUX,r5
+	tst	a
+	jeq	tk_v1
+	do	a1,tk_v1
+	jsr	receive
+	move	#TV,n0
+	nop
+	lua	(r0)+n0,r0
+tk_v1	move	b1,y:BSAV	; --- the work
+	move	y:NWT,a		; the writes
+	tst	a
+	jeq	tk_w3
+	move	#WRB,r0
+	do	a1,tk_w3
+	move	x:(r0)+,a
+	move	r0,y:WRP
+	jsr	wr
+	move	y:WRP,r0
+	nop
+tk_w3	move	r6,x:V_WP	; the OPL2's blocks into the ring
+	move	y:NN,a
+	tst	a
+	jeq	tk_end
+	rep	#4
+	asr	a
+	move	a1,y:NBLK
+tk_b	jsr	eg_update
+	jsr	gen_act
+	jsr	outblk
+	move	y:NBLK,a
+	move	#>1,x0
+	sub	x0,a
+	move	a1,y:NBLK
+	jne	tk_b
+	move	y:NVT,a		; the voices into it
+	tst	a
+	jeq	tk_mx
+	move	#VOICES,r0
+	movec	#2047,m1
+	do	a1,tk_mv
+	jsr	voice
+	move	#TV,n0
+	nop
+	lua	(r0)+n0,r0
+tk_mv	movec	#$ffff,m1
+tk_mx	move	y:BLKCMD,a	; (3 : the frames sent back)
+	move	#>3,x0
+	cmp	x0,a
+	jne	tk_adv
+	move	y:NN,a
+	asl	a
+	move	a1,x0
+	move	r6,r1
+	movec	#2047,m1
+	do	x0,tk_d
+	move	x:(r1)+,a
+	jsr	send
+	nop
+tk_d	movec	#$ffff,m1
+tk_adv	move	y:NN,a		; r6 past the frames
+	asl	a
+	move	a1,n6
+	nop
+	lua	(r6)+n6,r6
+tk_end	clr	b
+	move	y:BSAV,b1
+	jmp	loop
+
+; a voice's record and bytes (r0 : its record ; r5 : the bytes' place, advanced) : sam.a56's
+receive	move	r0,r1
+	do	#8,rc_p
+	jsr	read
+	move	a1,y:(r1)+
+rc_p
+	move	r5,r4		; at once into the words' loop : the 68030 may send them without waiting (NOPOLL)
+	do	a1,rc_o
+	jclr	#0,x:HSR,*
+	movep	x:HRX,y:(r4)+
+rc_o
+	move	#VR_PH,n0
+	nop
+	move	y:(r0+n0),a
+	move	r5,x0
+	add	x0,a
+	move	a1,y:(r1)+
+	move	#VR_NW,n0
+	nop
+	move	y:(r0+n0),a
+	asl	a
+	move	a1,n5
+	nop
+	lua	(r5)+n5,r5
+	rts
+
+; --- the channels that sound, side by side (once a block, after eg_update) ---------------------------------------------------
+; (A) X : a channel with a gain : its 6 X words to CHA, its feedback and factor to FBVA, its flag 1 ; else its phases advanced by
+; 16 increments, its feedback cleared, its flag 0. (B) Y : the flagged ones' 5 Y words to CHA, their last output to PREVA ; the
+; others' cleared. Then gen16s (or 16 zeros), then (C) their phases, feedback and last output back.
+gen_act	move	#<CH,r0
+	move	#<CH,r4
+	move	#<FBV,r3
+	move	#<CHA,r1
+	move	#<FBVA,r2
+	move	#<FLG,r5
+	clr	a
+	move	a,y:NACT
+	do	#9,ga_1
+	move	#2,n0
+	nop
+	move	x:(r0+n0),a		; gain M
+	move	#5,n0
+	nop
+	move	x:(r0+n0),x0		; gain C
+	or	x0,a
+	jeq	ga_off
+	move	x:(r0)+,x0		; the 6 words
+	move	x0,x:(r1)+
+	move	x:(r0)+,x0
+	move	x0,x:(r1)+
+	move	x:(r0)+,x0
+	move	x0,x:(r1)+
+	move	x:(r0)+,x0
+	move	x0,x:(r1)+
+	move	x:(r0)+,x0
+	move	x0,x:(r1)+
+	move	x:(r0)+,x0
+	move	x0,x:(r1)+
+	move	x:(r3)+,x0		; feedback, factor
+	move	x0,x:(r2)+
+	move	x:(r3)+,x0
+	move	x0,x:(r2)+
+	move	#>1,x0
+	move	x0,y:(r5)+
+	move	y:NACT,a
+	add	x0,a
+	move	a1,y:NACT
+	move	#5,n4
+	nop
+	lua	(r4)+n4,r4
+	jmp	ga_n
+ga_off	move	y:(r4),a		; phase M += 16 inc M
+	rep	#4
+	asl	a
+	move	x:(r0),x0
+	add	x0,a
+	move	a1,x:(r0)
+	move	#3,n4
+	move	#3,n0
+	move	y:(r4+n4),a		; phase C += 16 inc C
+	rep	#4
+	asl	a
+	move	x:(r0+n0),x0
+	add	x0,a
+	move	a1,x:(r0+n0)
+	clr	a
+	move	a,x:(r3)		; feedback cleared
+	move	a,y:(r5)+
+	move	#6,n0
+	move	#5,n4
+	move	#2,n3
+	lua	(r0)+n0,r0
+	lua	(r4)+n4,r4
+	lua	(r3)+n3,r3
+ga_n	nop
+ga_1
+	move	#<FLG,r0		; (B)
+	move	#<CH,r4
+	move	#<PREV,r5
+	move	#<CHA,r1
+	move	#<PREVA,r2
+	move	#5,n4
+	do	#9,gb_1
+	move	y:(r0)+,a
+	tst	a
+	jeq	gb_off
+	move	y:(r4)+,x0
+	move	x0,y:(r1)+
+	move	y:(r4)+,x0
+	move	x0,y:(r1)+
+	move	y:(r4)+,x0
+	move	x0,y:(r1)+
+	move	y:(r4)+,x0
+	move	x0,y:(r1)+
+	move	y:(r4)+,x0
+	move	x0,y:(r1)+
+	move	y:(r5)+,x0
+	move	x0,y:(r2)+
+	jmp	gb_n
+gb_off	lua	(r4)+n4,r4
+	clr	a
+	move	a,y:(r5)+
+gb_n	nop
+gb_1
+	move	y:NACT,a		; the samples
+	tst	a
+	jne	ga_g
+	clr	a
+	move	#OUTB,r2
+	do	#16,ga_z
+	move	a,x:(r2)+
+ga_z	rts
+ga_g	move	a1,n1
+	jsr	gen16s
+	move	#<FLG,r5		; (C) X : phases, feedback
+	move	#<CH,r0
+	move	#<CHA,r1
+	move	#<FBV,r3
+	move	#<FBVA,r2
+	move	#3,n0
+	move	#3,n1
+	do	#9,gc_1
+	move	y:(r5)+,a
+	tst	a
+	jeq	gc_off
+	move	x:(r1),x0		; phase M
+	move	x0,x:(r0)
+	move	x:(r1+n1),x0		; phase C
+	move	x0,x:(r0+n0)
+	lua	(r1)+n1,r1		; (a register changed by lua is read late by the next instruction : a nop)
+	nop
+	lua	(r1)+n1,r1
+	move	x:(r2)+,x0		; feedback (the factor : unchanged)
+	move	x0,x:(r3)
+	move	(r2)+
+gc_off	lua	(r0)+n0,r0
+	nop
+	lua	(r0)+n0,r0
+	move	(r3)+
+	move	(r3)+
+gc_1
+	move	#<FLG,r0		; (C) Y : the last outputs
+	move	#<PREV,r5
+	move	#<PREVA,r4
+	do	#9,gd_1
+	move	y:(r0)+,a
+	tst	a
+	jeq	gd_off
+	move	y:(r4)+,x0
+	move	x0,y:(r5)
+gd_off	move	(r5)+
+	nop
+gd_1	rts

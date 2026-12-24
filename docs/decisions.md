@@ -631,3 +631,24 @@ hardware-tests.md and decisions.md), against WC2 :
 - **Decided (owner : "plafond à 4")** : with samples, the effects get 4 of the OPL2's channels at most ; a fifth note steals the quietest
   of the four (a tail first). The OPL2 skips a channel with no gain. Budget kept for the sampler : 13 voices, 16 once its resample and mix are
   one pass. Not yet built.
+
+## 2026-12-24 : the bench of the OPL2 and the sampler on one DSP (owner : "construis le banc")
+
+- **`src/osam.a56`** : opl.a56's synthesis (split into `opl_def`, `opl_gen`, `opl_eg`, `opl_slow`, `opl_wr`, `opl_init.a56`, included by
+  both ; opl.a56 the same bits : `scripts/opl_test.sh` 0 different, 3 words more for `jsr o_init`) and sam.a56's mixer. One tick protocol
+  (the 68030 at its Timer A) : the DSP answers its idle count and N frames, then takes the tick's OPL2 writes, speech bytes, voices ; it
+  makes N / 16 blocks (the envelopes, then only the channels with a gain, copied side by side in internal memory : `gen_act`,
+  `gen16s` ; the others' phases advanced by 16 steps, their feedback cleared), the knee and speech as opl.a56's running loop, then
+  mixes each voice into those frames. Memory : the code up to $0bff, the OPL2's tables from Y $0c00, the voices' bytes X/Y $2b00-$3fff.
+- **Skipping a channel keeps every bit** : its two gains are zero for a whole block, so its output is zero and opl2.Light's feedback and
+  last output are zero by the block's third sample ; the model is opl2.Light itself. `scripts/osam_test.sh` (OSAMT.PRG, 60 ticks :
+  4 channels, two keyed off at tick 20, one on again at 40, 4 voices ; `tools-py/wc/test_osam.py`) : **0 word different** of 24 496
+  frames, the OPL2's part and the voices' arithmetic.
+- **sam.a56's interpolation was twice too steep** (its slope 2 d against a fraction halved : s + 2 d t) ; fixed in osam.a56 (slope d,
+  no cost). sam.a56 left as measured.
+- **Hatari** (OSAMB13 / OSAMB16, 4 channels holding notes, every voice playing) : the 4 channels 19.0 % of the DSP ; with 13 voices
+  47.2 % (68030 8.8 %), 16 voices 53.8 % (10.8 %) : the OPL2's and the sampler's costs simply add up (sampler alone, 16 voices : 34.8 %).
+  With the real DSP about twice as slow : 13 voices ~94 %, 16 ~108 %, as the costing said. On the kit for the real Falcon
+  (docs/hardware-tests.md S5-S7) : its numbers set the voices' budget.
+- Two traps met : a56 has no rule against `lua (r1)+n1,r1` twice in a row, but the second reads r1 before the first's result (a nop
+  between) ; `dsp.py` now refuses a program whose `org`s overlap (`int_end` marks the end of the internal part).
