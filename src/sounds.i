@@ -54,7 +54,7 @@ snd_play:
 	moveq	#0,d5
 	move.w	d0,d5
 	lea	(a5,d5.l),a0
-	move.l	snd_a5,d0
+	move.l	snd_a5fx,d0
 	beq.s	.off
 	move.l	d0,a5
 	moveq	#0,d0
@@ -88,7 +88,7 @@ snd_stop:
 	endc
 	ifd	SOUND
 	movem.l	d0-d7/a0-a6,-(sp)
-	move.l	snd_a5,d2
+	move.l	snd_a5fx,d2
 	beq.s	.off
 	move.l	d2,a5
 	SND_LOCK
@@ -504,7 +504,7 @@ snd_forget:
 	move.w	#-1,G_PASSING(a5)
 	ifd	SOUND
 	movem.l	d0-d7/a0-a6,-(sp)
-	move.l	snd_a5,d2
+	move.l	snd_a5fx,d2
 	beq.s	.off
 	move.l	d2,a5
 	SND_LOCK

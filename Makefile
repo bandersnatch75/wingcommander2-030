@@ -84,7 +84,8 @@ build/tests/SCENET.PRG: $(SCENET_DEPS)
 # Free flight (src/fly.s), from the start of the first mission ; FLYB : times ; RENDT : pixels against the original's
 # (scripts/render_test.sh). Contains data of the player's copy : never distributed.
 FLY_DEPS := src/fly.s src/tt8.i src/px.i src/tt565.i src/c2p_kalms.i src/death.i src/eject.i src/radio.i src/mission.i src/fields.i src/radio_draw.i src/loop.i src/weapons.i src/ai.i src/lock.i src/instr.i src/instr_draw.i src/tiles.i src/flight.i src/controls.i src/falcon.i src/ikbd.i build/data/fly.i $(SCL_SRC) \
-	src/sounds.i src/sound.i src/music.i src/adlib.i src/sndmenu.i src/flyscene.i src/navmap.i src/navdraw.i build/data/music.bin build/data/opl_tab.bin build/data/opl.dsp build/data/opl68tab.i src/opl68.i build/data/loader.boot
+	src/sounds.i src/sound.i src/music.i src/adlib.i src/sndmenu.i src/flyscene.i src/navmap.i src/navdraw.i build/data/music.bin build/data/opl_tab.bin build/data/opl.dsp build/data/opl68tab.i src/opl68.i build/data/loader.boot \
+	src/sampler.i build/data/osam.dsp build/data/smtab.i
 # The sound (src/sound.i) : pieces and timbres of the player's copy (never distributed), tables of the OPL2, its synthesis on the DSP
 build/data/music.bin: tools-py/wc/make_music.py tools-py/wc/music.py tools-py/wc/container.py
 	$(PY) tools-py/wc/make_music.py
@@ -110,6 +111,14 @@ SAMPB_SAMPB16 := -DNV=16 -DNOPOLL
 SAMPB_SAMPB24 := -DNV=24 -DNOPOLL
 SAMPB_SAMPB16L := -DNV=16 -DRATE16 -DNOPOLL
 SAMPB_SAMPB24P := -DNV=24
+# The music with samples (BETA, src/sampler.i) : the 68030's tables ; the bank (FluidR3_GM's samples, MIT ; which programs and keys :
+# the player's copy's pieces), DATA\SAMPLES.DAT
+build/data/smtab.i: tools-py/wc/make_bank.py
+	@mkdir -p $(@D)
+	$(PY) tools-py/wc/make_bank.py tables $@
+build/data/SAMPLES.DAT: tools-py/wc/make_bank.py tools-py/wc/sampler.py
+	@mkdir -p $(@D)
+	$(PY) tools-py/wc/make_bank.py $@
 # The OPL2 and the sampler on one DSP (src/osam.a56, docs/hardware-tests.md S5-S7) : OSAMB13 / OSAMB16 voices ; OSAMT : its frames sent
 # back (scripts/osam_test.sh)
 build/tests/OSAMB13.PRG build/tests/OSAMB16.PRG build/tests/OSAMT.PRG: src/osamb.s src/falcon.i build/data/osam.dsp build/data/opl_tab.bin build/data/loader.boot

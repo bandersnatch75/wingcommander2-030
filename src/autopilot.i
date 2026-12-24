@@ -568,7 +568,7 @@ ap_start:
 	ifd	SOUND
 ap_silence:
 	movem.l	d0-d7/a0-a6,-(sp)
-	move.l	snd_a5,d2
+	move.l	snd_a5fx,d2
 	beq.s	.off
 	move.l	d2,a5
 	SND_LOCK

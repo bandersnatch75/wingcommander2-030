@@ -52,13 +52,9 @@ LEAVE	macro
 	endm
 
 	section	text
-; Keeps every register.
-snd_install:
-	tst.w	snd_card			; (no sound : no player, snd_a5 stays 0)
-	bne.s	.i
-	rts
-.i:	movem.l	d0-d7/a0-a6,-(sp)
-	lea	snd_dgroup,a5
+; a5 = a block, d0.w = its card -> a5 = the block - SND_FIRST, its sequencer's state at the start
+snd_block:
+	move.w	d0,d2
 	move.l	a5,a0
 	move.w	#(SND_LAST-SND_FIRST)/4-1,d0
 .c:	clr.l	(a0)+
@@ -72,7 +68,7 @@ snd_install:
 	move.w	#MU_OVER-MU_PSENT-1,d0
 .b:	move.b	(a0)+,(a1)+
 	dbra	d0,.b
-	move.w	snd_card,MU_CARD(a5)		; 2 the AdLib, 1 the MT-32
+	move.w	d2,MU_CARD(a5)			; 2 the AdLib, 1 the MT-32
 	move.w	#1,MU_FREE(a5)
 	move.w	#1,MU_ENDING(a5)
 	move.w	#1,MU_ON(a5)
@@ -83,6 +79,26 @@ snd_install:
 	move.w	#1,MU_OVER(a5)
 	clr.w	mu_head
 	clr.w	mu_tail
+	rts
+
+; Keeps every register.
+snd_install:
+	tst.w	snd_card			; (no sound : no player, snd_a5 stays 0)
+	bne.s	.i
+	rts
+.i:	movem.l	d0-d7/a0-a6,-(sp)
+	tst.w	snd_samples			; (the music with samples : its bank, else the AdLib)
+	beq.s	.b
+	tst.w	machine_tt
+	bne.s	.b0
+	bsr	sm_bank_load
+	bne.s	.b
+.b0:	clr.w	snd_samples
+	move.w	#2,snd_card
+.b:	lea	snd_dgroup,a5
+	move.w	snd_card,d0
+	bsr	snd_block
+	move.l	a5,snd_a5fx			; (the effects : the same sequencer, but with samples : sampler.i)
 	ifd	MIDI_LOG
 	clr.l	$3d8.w
 	move.l	#midi_log,$3dc.w
@@ -93,9 +109,21 @@ snd_install:
 	clr.w	opl_tick
 	endc
 	move.l	a5,-(sp)
+	tst.w	snd_samples			; (the music with samples : the effects' sequencer, as for the AdLib, the DSP's osam.a56)
+	beq.s	.nsm
+	lea	snd_dgroup_fx,a5
+	moveq	#2,d0
+	bsr	snd_block
+	move.l	a5,snd_a5fx
+	bsr	sm_init
+	bsr	sm_dsp_start
+	bsr	snd_adlib
+	bsr	sm_cap
+	bra	.cd
+.nsm:
 	tst.w	machine_tt			; (the TT : no DSP, the DMA sound ; the AdLib : the OPL2 on the 68030)
-	beq.s	.fa
-	bsr	snd_dma_start
+	beq	.fa
+.tt:	bsr	snd_dma_start
 	cmp.w	#2,snd_card
 	bne.s	.mt
 	move.w	#O68_EG,o68_rd
@@ -137,7 +165,7 @@ snd_install:
 snd_remove:
 	movem.l	d0-d7/a0-a6,-(sp)
 	tst.l	snd_a5
-	beq.s	.f
+	beq	.f
 	move.w	#13,-(sp)			; Jdisint(Timer A)
 	move.w	#26,-(sp)
 	trap	#14
@@ -145,7 +173,13 @@ snd_remove:
 	move.l	snd_old_ta,VEC_TIMER_A.w
 	move.l	snd_a5,a5
 	bsr	mu_15172
-	tst.w	machine_tt
+	tst.w	snd_samples
+	beq.s	.ns
+	move.l	snd_a5fx,a5
+	bsr	mu_15172
+	bsr	sm_dsp_stop
+	bra.s	.z
+.ns:	tst.w	machine_tt
 	beq.s	.od
 	clr.b	$ffff8901.w			; (the TT : the DMA sound stopped)
 	bra.s	.nd
@@ -153,6 +187,8 @@ snd_remove:
 .nd:
 	ifd	ACIA_MIDI
 	cmp.w	#1,snd_card
+	bne.s	.n
+	tst.w	snd_samples			; (the music with samples : nothing on the MIDI port)
 	bne.s	.n
 	bsr	mu_kick
 	bsr	snd_flush
@@ -164,7 +200,8 @@ snd_remove:
 	move.w	(sp)+,sr
 .n:
 	endc
-	clr.l	snd_a5
+.z:	clr.l	snd_a5
+	clr.l	snd_a5fx
 .f:	movem.l	(sp)+,d0-d7/a0-a6
 	rts
 
@@ -175,7 +212,16 @@ mu_timer:
 	move.w	#$2500,sr
 	movem.l	d0-d7/a0-a6,-(sp)
 	move.l	snd_a5,a5
-	cmp.w	#2,MU_CARD(a5)			; (the AdLib's interrupt first : the original's int 8 chain)
+	tst.w	snd_samples			; (the music with samples : the effects' sequencer, the music's, the DSP)
+	beq.s	.o
+	move.l	snd_a5fx,a5
+	bsr	ad_tick
+	bsr	mu_14ccc
+	move.l	snd_a5,a5
+	bsr	mu_14ccc
+	bsr	sm_tick
+	bra.s	.k
+.o:	cmp.w	#2,MU_CARD(a5)			; (the AdLib's interrupt first : the original's int 8 chain)
 	bne.s	.t
 	bsr	ad_tick
 .t:	bsr	mu_14ccc
@@ -707,6 +753,10 @@ opl_log:	ds.b	OPL_LOG
 SND_CARD	equ	2
 	endc
 snd_card:	dc.w	SND_CARD	; 2 the AdLib, 1 the MT-32, 0 no sound (-DSND_CARD=n ; sndmenu.i : the player's choice)
+	ifnd	SND_SAMPLES
+SND_SAMPLES	equ	0
+	endc
+snd_samples:	dc.w	SND_SAMPLES	; 1 : the music with samples (BETA, sampler.i ; snd_card 1 then) (-DSND_SAMPLES=1)
 	ifd	MUSIC_FILE
 music_at:	dc.l	0		; DATA\MUSIC.DAT, read by snd_music_load (the installer's : install.i)
 music_name:	dc.b	"DATA\MUSIC.DAT",0
@@ -718,6 +768,7 @@ music_bin:	incbin	"music.bin"
 	endc
 	section	bss
 snd_a5:		ds.l	1		; the player's state - SND_FIRST
+snd_a5fx:	ds.l	1		; the effects' (snd_a5, but with samples : snd_dgroup_fx's)
 snd_old_ta:	ds.l	1		; Timer A's vector before us
 mu_txon:	ds.b	1		; the MIDI ACIA's transmitter interrupt on
 	even
@@ -742,6 +793,7 @@ o68_lgw:	ds.l	2*65536
 o68_lgo:	ds.b	1600000
 	endc
 snd_dgroup:	ds.b	SND_LAST-SND_FIRST
+snd_dgroup_fx:	ds.b	SND_LAST-SND_FIRST
 	section	text
 
 ; The music's data (make_music.py) : DATA\MUSIC.DAT read into memory of its own -> music_at ; Z set : not there (the programs of the
@@ -802,3 +854,4 @@ snd_music_load:
 	moveq	#1,d0
 	rts
 	endc
+	include	"sampler.i"

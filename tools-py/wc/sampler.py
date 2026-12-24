@@ -175,6 +175,8 @@ class Sample:
         self.tune = g.get(51, 0) * 100 + g.get(52, 0) + corr
         self.atten = g.get(48, 0) / 10                         # (dB ; FluidSynth's 0.4 factor left out)
         self.pan = g.get(17, 0) / 500                          # -1 .. 1
+        if abs(self.pan) >= 0.99:                               # (one half of a stereo pair, the other left out : centred)
+            self.pan = 0.0
         self.attack = tc(g.get(34), -12000)
         self.decay = tc(g.get(36), -12000)
         self.sustain = min(144, max(0, g.get(37, 0))) / 10     # dB below the peak

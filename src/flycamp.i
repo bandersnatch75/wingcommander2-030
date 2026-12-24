@@ -4,7 +4,7 @@
 ; (1 landed, 2 and 3 a script's, 4 dead, 5 given up), 15 : Escape, the mission left, nothing written.
 CP_EXTRA	equ	2*770
 
-; the command line -> camp_vars, snd_card
+; the command line -> camp_vars, snd_card (3 : 1 and the music with samples, sampler.i), the mission, the samples' bank
 camp_args:
 	move.l	basepage,a0
 	lea	$80(a0),a0
@@ -24,12 +24,26 @@ camp_args:
 	move.w	d0,camp_vars+2
 	bsr	.word
 	ifd	SOUND
-	move.w	d0,snd_card
+	cmp.w	#3,d0
+	bne.s	.cd
+	move.w	#1,snd_samples
+	moveq	#1,d0
+.cd:	move.w	d0,snd_card
 	endc
 	cmp.b	#' ',-1(a0)			; (the mission : series in the high byte, mission in the low one)
 	bne.s	.r
 	bsr	.word
 	move.w	d0,camp_mission
+	cmp.b	#' ',-1(a0)			; (the samples' bank : high, low)
+	bne.s	.r
+	bsr	.word
+	ifd	SOUND
+	move.w	d0,sm_bank
+	endc
+	bsr	.word
+	ifd	SOUND
+	move.w	d0,sm_bank+2
+	endc
 .r:	rts
 .word:	moveq	#0,d0
 	moveq	#4-1,d2

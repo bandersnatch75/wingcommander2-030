@@ -212,15 +212,16 @@ screen_hardware:
 
 SS_WAIT		equ	2000		; ticks of 200 Hz without a key : the default choice
 ; The choice of the sound (pre_video, the choice's lines below mt_line). A Falcon : keys 1 no sound, 2 the AdLib on the DSP,
-; 3 the MT-32 ; without a key, in 10 s : 2. No DSP : 1 no sound, 2 the MT-32 ; without a key : 1. -> snd_card ; mt_line : after the lines
+; 3 the MT-32, 4 the music with samples (BETA : sampler.i ; DATA\SAMPLES.DAT missing : 2) ; without a key, in 10 s : 2. No DSP : 1 no sound, 2 the MT-32 ; without a key : 1. -> snd_card ; mt_line : after the lines
 screen_sound:
 	movem.l	d1-d7/a0-a2,-(sp)
 	move.w	mt_line,d7
 	lea	ss_lines(pc),a2
-	moveq	#7-1,d6
+	moveq	#8-1,d6
 	cmp.w	#4,mt_machine
 	beq.s	.t
 	lea	ss_no_dsp(pc),a2
+	moveq	#7-1,d6
 .t:	move.w	d7,d0
 	move.l	a2,a0
 	bsr	mt_centre
@@ -250,7 +251,17 @@ screen_sound:
 	bne.s	.c3
 	move.w	#2,snd_card			; (the AdLib : the DSP ; the TT : the 68030)
 	bra.s	.x
-.c3:	cmp.b	#'3',d0
+.c3:	cmp.b	#'4',d0
+	bne.s	.c4
+	cmp.w	#4,mt_machine			; (a DSP only)
+	bne.s	.w
+	bsr	sm_bank_load			; (no bank : the AdLib)
+	beq.s	.c2a
+	move.w	#1,snd_samples
+	bra.s	.mt
+.c2a:	move.w	#2,snd_card
+	bra.s	.x
+.c4:	cmp.b	#'3',d0
 	bne.s	.w
 .mt:	move.w	#1,snd_card
 .x:	bsr	mt_empty
@@ -259,11 +270,12 @@ screen_sound:
 ss_lines:
 	dc.b	"SOUND",0
 	dc.b	0
-	dc.b	"1  NO SOUND               ",0
-	dc.b	"2  DSP AD-LIB EMULATION   ",0
-	dc.b	"3  MT-32 OVER MIDI        ",0
+	dc.b	"1  NO SOUND                  ",0
+	dc.b	"2  DSP AD-LIB EMULATION      ",0
+	dc.b	"3  MT-32 OVER MIDI           ",0
+	dc.b	"4  DIGITAL INSTRUMENTS (BETA)",0
 	dc.b	0
-	dc.b	"PRESS 1, 2 OR 3",0
+	dc.b	"PRESS 1, 2, 3 OR 4",0
 ss_no_dsp:
 	dc.b	"SOUND",0
 	dc.b	0

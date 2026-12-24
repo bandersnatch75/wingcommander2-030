@@ -160,14 +160,15 @@ pl_leave:
 	rts
 
 	ifd	FLIGHT_CHILD
-; fc_args : the command line (basepage + 80h : its length, then the text) : five hexadecimal words -> fc_words ; the card -> snd_card
+; fc_args : the command line (basepage + 80h : its length, then the text) : hexadecimal words -> fc_words ; the card -> snd_card (3 : 1,
+; the music with samples) ; words 9, 10 : the samples' bank (sampler.i)
 fc_args:
 	move.l	basepage,a0
 	lea	$80(a0),a0
 	moveq	#0,d2
 	move.b	(a0)+,d2			; (its length)
 	lea	fc_words,a1
-	moveq	#9-1,d3
+	moveq	#11-1,d3
 .w:	moveq	#0,d0
 	moveq	#0,d4				; (digits)
 .c:	subq.w	#1,d2
@@ -191,7 +192,13 @@ fc_args:
 	bpl.s	.c				; (spaces)
 .s:	move.w	d0,(a1)+
 	dbra	d3,.w
-	move.w	fc_words+8,snd_card
+	move.w	fc_words+8,d0
+	cmp.w	#3,d0
+	bne.s	.cd
+	move.w	#1,snd_samples
+	moveq	#1,d0
+.cd:	move.w	d0,snd_card
+	move.l	fc_words+18,sm_bank
 	rts
 ; fc_patch : the script's words into the original's memory, as 0x52fc3 does before 0x524d7 (where make_scene.py's dumps differ)
 fc_patch:
@@ -1314,7 +1321,7 @@ m_bad:		dc.b	13,10,"Not ported :",0
 	section	bss
 bss_engine_end:
 pc_base:	ds.l	1
-fc_words:	ds.w	9			; (FLIGHT_CHILD : the command line's)
+fc_words:	ds.w	11			; (FLIGHT_CHILD : the command line's)
 ds_seg:		ds.w	1
 h_io:		ds.w	1
 sc_args:	ds.w	12

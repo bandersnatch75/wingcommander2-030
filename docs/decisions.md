@@ -652,3 +652,31 @@ hardware-tests.md and decisions.md), against WC2 :
   (docs/hardware-tests.md S5-S7) : its numbers set the voices' budget.
 - Two traps met : a56 has no rule against `lua (r1)+n1,r1` twice in a row, but the second reads r1 before the first's result (a nop
   between) ; `dsp.py` now refuses a program whose `org`s overlap (`int_end` marks the end of the internal part).
+
+## 2026-12-25 : the music with samples, a (BETA) choice at the start (owner : "cree une option marquée (BETA) au demarrage")
+
+- **The choice** : `screen_sound` (hardware.i) on a Falcon (a DSP) offers `4  DIGITAL INSTRUMENTS (BETA)` ; key 4 loads
+  `DATA\SAMPLES.DAT` (`sm_bank_load`, any memory) : found, the music's sequencer runs as the MT-32's (`snd_card` 1 : the Roland
+  pieces, the patch memory, `n_roland`, `SCENE.INR`) with `snd_samples` 1 ; missing, the AdLib (2). Not on the TT (no DSP).
+- **Two sequencers** (`sound.i` : `snd_block`, `snd_dgroup_fx`) : the music's (`snd_a5`, card 1) sends its MIDI bytes to `mu_buf`, read
+  by the 68030's synthesizer (`src/sampler.i` : `sm_midi` note on / off, programs, volume, pan, bend, the release of all notes ; 13 voices,
+  free -> quietest released -> oldest ; envelopes per tick) ; the effects' (`snd_a5fx`, card 2) drives the AdLib driver with 4 of its 9
+  channels (`sm_cap` : voices 4-8 unlinked from the free list : the cap decided on 2026-12-24 ; the driver's own steal, the oldest). The
+  effects' callers (sounds.i, scenesay.i, autopilot.i) use `snd_a5fx` (= `snd_a5` in the other modes). The DSP runs `osam.a56` : at each
+  Timer A tick `sm_tick` sends the OPL2's writes, the speech's bytes (snd_speech_send's pace) and the voices (pitch by `sm_pow`, the words
+  each after a poll ; the tick's 5376 bytes at most : a voice without room is not heard that tick).
+- **The bank** (`tools-py/wc/make_bank.py` -> `build/data/SAMPLES.DAT`, 960 KB : 29 instruments, 123 samples at 12 500 Hz, signed bytes) :
+  FluidR3_GM (MIT) through `sampler.py`'s mapping, only the programs and keys the copy's `MUSIC.R00` plays ; `smtab.i` its tables. No data
+  of the copy in it (instrument numbers and key ranges). Not in the release yet (with FluidR3's licence : to decide).
+- **The level** : the DSP is the model to the bit (a voice's byte << 14 x its volume, added to the ring after the OPL2's knee), but the model
+  normalises its WAV : raw, its peak is 0.14. Volumes x 4 (`lsr #5`, saturated) : the title's music 0.03-0.1 RMS, the OPL2's effects as
+  before. **FluidR3's stereo samples** come in left / right pairs, one kept : 103 of 123 were panned hard left ; `sampler.py` centres a
+  sample panned at +-1.
+- **Hatari** : the opening, title and menus, a mission from CAMP (FLIGHT, FSCENE : the card 3 on their command lines = 1 + samples, then the
+  bank's address : the children use CAMP's) ; FIGHT 14.6 -> 14.0 images/s at 16 MHz (the 68030's part ~4 %). AdLib, MT-32 and the TT
+  unchanged (recordings, campaign tests).
+- **A crash it brought to light, not its own** : the navigation screen's cross at a point off the radar (X 0) is drawn cut by the screen
+  (as the original), but its box was noted uncut (-3, -1) and `in_restore` read outside the cockpit (bus error) ; `draw_radar`'s `.box`
+  now cuts it to the screen (render_test.sh : 0 pixel different). The new timing only changed the seed.
+- Known limits of the BETA : the effects' steal is the AdLib driver's (oldest), not the quietest ; a voice may drop for a tick when the
+  tick's bytes are full ; the real DSP is about twice as slow as Hatari's (13 voices ~94 % : docs/hardware-tests.md S5-S7 first).

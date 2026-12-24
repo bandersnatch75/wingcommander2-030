@@ -573,7 +573,7 @@ sy_effect:
 	bsr	hp_long
 	bsr	lin
 	movem.w	4(a2),d0-d4
-	move.l	snd_a5,d5
+	move.l	snd_a5fx,d5
 	beq	.no
 	move.l	d5,a5
 	SND_LOCK
@@ -595,7 +595,7 @@ sy_effect_stop:
 	tst.l	(a0)
 	beq	.a
 	move.w	(a0),d0
-.a:	move.l	snd_a5,d5
+.a:	move.l	snd_a5fx,d5
 	beq	.r
 	move.l	d5,a5
 	SND_LOCK
@@ -607,7 +607,7 @@ sy_effect_stop:
 ; 0x1436f : all the effects stopped
 sy_effects_off:
 	movem.l	SY_REGS5,-(sp)
-	move.l	snd_a5,d5
+	move.l	snd_a5fx,d5
 	beq	.r
 	move.l	d5,a5
 	SND_LOCK

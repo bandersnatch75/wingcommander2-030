@@ -1,5 +1,6 @@
 ; sndmenu.i - before any video change (-DSND_MENU : falcon.i's pre_video, TOS text) : the screen of the machine (hardware.i), the
-; sound's choice below it (screen_sound : 1 no sound, 2 the AdLib on the DSP, 3 a Roland MT-32 on the MIDI port ; 10 s : 2), then the
+; sound's choice below it (screen_sound : 1 no sound, 2 the AdLib on the DSP, 3 a Roland MT-32 on the MIDI port, 4 the music with
+; samples, BETA ; 10 s : 2), then the
 ; MT-32's start on that screen (snd_mt32) ; Wing Commander 030's. -> Z = 1 : the machine does not fit (quit).
 
 SND_WAIT	equ	8		; ticks of 200 Hz after each start message (40 ms ; the original : 240 ms, 28 s)
@@ -13,6 +14,8 @@ snd_menu:
 	beq.s	.f
 	bsr	screen_sound
 	cmp.w	#1,snd_card
+	bne.s	.d
+	tst.w	snd_samples			; (the music with samples : no MT-32 to start)
 	bne.s	.d
 	bsr	snd_mt32
 .d:	moveq	#1,d0				; (Z = 0 : go on)

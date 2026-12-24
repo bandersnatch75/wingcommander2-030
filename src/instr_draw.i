@@ -1029,11 +1029,11 @@ draw_radar:
 	movem.w	(sp)+,d2-d3
 	bsr	in_picture
 .t:	move.w	I_DOT_TARGET(a5),d7
-	bmi.s	.f
+	bmi	.f
 	tst.w	I_DOT_X(a5,d7.w*2)	; (too far : the original leaves it at the edge of the screen)
-	beq.s	.f
+	beq	.f
 	move.l	in_dist+40,d1
-	bsr.s	.shade
+	bsr	.shade
 	bsr.s	.at
 	PXW	d4,(a0)
 	PXW	d4,PX(a0)
@@ -1052,8 +1052,24 @@ draw_radar:
 	sub.w	d0,d2
 	add.w	d0,d0
 	add.w	d2,d0
-; Box d0-d3.w. Keeps a0. Destroys a1.
-.box:	move.l	slot,a1
+; Box d0-d3.w, cut to the screen (the navigation's cross at a point off the radar : X 0, drawn cut). Keeps a0. Destroys a1.
+.box:	tst.w	d0
+	bpl.s	.b0
+	moveq	#0,d0
+.b0:	tst.w	d1
+	bpl.s	.b1
+	moveq	#0,d1
+.b1:	cmp.w	#319,d2
+	ble.s	.b2
+	move.w	#319,d2
+.b2:	cmp.w	#199,d3
+	ble.s	.b3
+	move.w	#199,d3
+.b3:	cmp.w	d0,d2
+	blt.s	.f
+	cmp.w	d1,d3
+	blt.s	.f
+	move.l	slot,a1
 	lea	SL_DOTS(a1),a1
 	addq.w	#1,(a1)
 	move.l	d0,-(sp)

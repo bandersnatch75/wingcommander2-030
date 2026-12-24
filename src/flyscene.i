@@ -35,6 +35,10 @@ fl_scene:
 	bsr	fl_hex
 	ifd	SOUND
 	move.w	snd_card,d0
+	tst.w	snd_samples			; (3 : the music with samples, sampler.i)
+	beq.s	.cd
+	moveq	#3,d0
+.cd:
 	else
 	moveq	#0,d0
 	endc
@@ -44,13 +48,26 @@ fl_scene:
 	bsr	fl_hex
 	move.l	a5,d0
 	bsr	fl_hex
-	ifd	CAMP_CHILD			; (the campaign's variables : the results so far, their address)
+	ifd	CAMP_CHILD			; (the campaign's variables : the results so far, their address ; else 0)
 	bsr	camp_results
 	move.w	camp_vars,d0
 	bsr	fl_hex
 	move.w	camp_vars+2,d0
 	bsr	fl_hex
+	else
+	moveq	#0,d0
+	bsr	fl_hex
+	bsr	fl_hex
 	endc
+	ifd	SOUND				; (the samples' bank : high, low)
+	move.l	sm_bank,d0
+	else
+	moveq	#0,d0
+	endc
+	swap	d0
+	bsr	fl_hex
+	swap	d0
+	bsr	fl_hex
 	clr.b	-(a1)				; (the last space)
 	move.l	a1,d0
 	sub.l	#fl_cmd+1,d0

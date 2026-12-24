@@ -404,19 +404,27 @@ cm_sector:
 ; -> d0.w = B0 (1 landed, 2 dead, 3 lost, 4 away), -1 : no program for this mission
 cm_flight:
 	movem.l	d1-d7/a0-a6,-(sp)
-	lea	cm_cmd+1,a1			; the line : the variables' address (high, low), the card
+	lea	cm_cmd+1,a1			; the line : the variables' address (high, low), the card (3 : the music with samples)
 	move.l	#cm_vars,d0
 	swap	d0
 	bsr	cm_hex
 	move.l	#cm_vars,d0
 	bsr	cm_hex
 	move.w	snd_card,d0
-	bsr	cm_hex
+	tst.w	snd_samples
+	beq.s	.cd
+	moveq	#3,d0
+.cd:	bsr	cm_hex
 	V	2,d0				; the mission (FLIGHT.PRG reads DATA\Mssm.DAT) : series, mission
 	lsl.w	#8,d0
 	move.w	d0,-(sp)
 	V	3,d0
 	or.w	(sp)+,d0
+	bsr	cm_hex
+	move.l	sm_bank,d0			; the samples' bank (high, low ; sampler.i : FLIGHT's and FSCENE's)
+	swap	d0
+	bsr	cm_hex
+	move.l	sm_bank,d0
 	bsr	cm_hex
 	clr.b	-(a1)
 	move.l	a1,d0

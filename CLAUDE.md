@@ -108,7 +108,10 @@ explain the choices to the owner in French.
   Recording without disturbing the Mac : `SDL_AUDIODRIVER=dummy scripts/sound.sh FIGHT.PRG 1800`. **The MT-32** (A52C = 1, the original's Roland path) : `-DSND_CARD=1`, or
   `-DSND_MENU` the screen of the machine at the start with the sound's choice at its bottom (WC1's : `src/hardware.i`, `src/sndmenu.i` ; 1 none, 2 the AdLib, 3 the MT-32, 10 s : 2 ; the MT-32's 118 start messages there ; `FIGHTM.PRG`, `scripts/scene.sh` in a window ; `CARD=1` : the MT-32 without it ;
   `MIDI=1` : Hatari's MIDI out on) ; `check_music.py [-6] [-s SCRIPT] TICKS` (without `-a`) : the Roland path against the original ; `-DMIDI_LOG=bytes` : the MIDI bytes sent,
-  their count at `$3d8`, the log's address at `$3dc`. `-DNO_SOUND=1` : FLY/FIGHT/LOCK silent (RENDT : always).
+  their count at `$3d8`, the log's address at `$3dc`. `-DNO_SOUND=1` : FLY/FIGHT/LOCK silent (RENDT : always). **The music with samples (BETA)** : choice 4 of the sound's screen on a Falcon, `-DSND_CARD=1 -DSND_SAMPLES=1` (`snd_samples`) :
+  the MT-32's path into `src/sampler.i` (13 voices on `osam.a56`, `DATA\SAMPLES.DAT` : `make_bank.py`, FluidR3), the effects on a second
+  sequencer (`snd_a5fx`) with 4 OPL2 channels ; command lines : card 3, then the bank's address ; `-DSM_LOG=adr` : the voices each tick
+  (docs/decisions.md 2026-12-25).
 - **Radio** : `src/radio.i` (queue, say, face, message line's logic, speech through `snd_speech`), `src/radio_draw.i` (the line, the face) ; model
   `radio.py`, `test_radio.py`. `BENCH_EMS=1` : the original with expanded memory and a Sound Blaster (faces and speech, as the GOG copy ; script
   `tools-py/wc/scripts/mission1_ems.txt`) ; without, texts. `LINES=1 test_instruments.py` : random texts on the message line ; `ONLY=radio
