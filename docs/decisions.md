@@ -496,3 +496,17 @@ repeated in `CLAUDE.md` (Architecture decisions).
   bytes as the model's up to the first speech (98 450 bytes, 7.9 s) ; SAYT with its effects on the TT : the four lines heard ;
   campaign2.txt on the TT with the AdLib : the gameflow's variables as before. FIGHT8 on the TT : 13.9 images/s with the sound, 15.1
   without (the logic : 15 steps/s). Hatari's TT DMA sound is quieter than the Falcon's DAC (8 bits ; the balance music/speech is the DSP's).
+
+## 2026-12-24 : the pilot's hand on the stick
+
+- The GOG copy (expanded memory) shows the pilot's right hand on the stick, its picture following the stick (docs/analysis.md "The
+  pilot's hand") ; the bench without EMS never drew it, so the port had left it out. Now : `draw_hand` (instr_draw.i), in the front
+  view after the speeds, as 0xcb3f : when the picture is not the one this screen shows (`SL_HAND`, tiles.i ; 0 after a cockpit drawn
+  again) : the box = the cockpit's picture (`in_restore`), the hand and the arm (`in_picture`, limited to the box), the screens' parts
+  in the box kept (`hand_screens` : 0xd2f7's effect). Its pictures : a fixed image set (`make_fly.FIXED_SETS` "hand" = PILOTANM.VGA
+  block 3, `HAND_SET` ; FLIGHT.DAT : make_flight.FIXED and the installer's `in_fixed`) ; the box and the hot spot from the state (PC words).
+- Checked : `hand.py check` (the model against WC2.EXE with EMS, 0 gap) ; `render_test.sh` draws the model's hand on the original's
+  screens (the bench runs without EMS) : RENDT 3 pixels (as before, not the hand), RENDTL 86 (image 51's radar : the same with the
+  hand left out, older than it), RENDTJ 2002 (as before), RENDT8 3, RENDTL8 0 ; `NO_HAND=1 test_render.py compare` : the control, gaps
+  in every front view. `install_test.sh` : DATA's 19 files the same (its default VBL now 3000 : the whole run needs ~2 200) ;
+  campaign2 on the Falcon : the same pictures. Drawn only when the picture changes : no measurable cost.

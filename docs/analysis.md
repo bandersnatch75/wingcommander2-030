@@ -253,7 +253,7 @@ driver against the original's calls and writes, 7 228 events) 0 gap ; `-6` (the 
 - Brackets (2026-12-18) : `scripts/render_test.sh 600 3 2 3` : 9 images with a ship that talks, the same pixels (the ship that talks at the sight's
   time : in the head of each state) ; `STATE=lock` : 16 ; `test_instruments.py` (`STATE=fight`, `lock`) : 0 pixel of the sight. Left : 1 pixel, the image
   after a line ends (the original puts back the band saved under it : a newer star in it wiped, as the holes above).
-- Not done : the pilot's hand (EMS). The player's orders : VID-COM, below.
+- The pilot's hand (EMS) : below, "The pilot's hand". The player's orders : VID-COM, below.
 
 ## Messages of the screens : damage and warnings (`radio.py`, 68030 : `src/radio.i`, drawing : `src/radio_draw.i` ; found 2026-12-18)
 - **A field per screen**, 15 bytes : `B200` (screen 0, the weapons screen), `B20F` (screen 1, the centre one) : +0 the text's context (`B424`, `B446` :
@@ -887,3 +887,20 @@ scripts/loop68_test.sh` (0 gap).
 - **FLIGHT without Mssm.DAT** (2026-12-23) : FLIGHT makes the mission's start (ms_start), its tables (ms_tables) and then reads its cockpit
   (CPITnn.DAT, nn the player's class's +16h). Order that matters : WC2.EXE's segment (BASE) copied into the state before
   flight_factors_ready (it builds the factors from the segment's tree ; an empty state : an endless walk in fac_tree).
+
+## The pilot's hand (found 2026-12-24)
+- Only with expanded memory : PILOTANM.VGA block 3 (17 pictures of the hand, 18th the arm) is loaded into `BDA4` at the start when
+  `A92A` is set ; 0x3a3c1 then makes the windows `BE82` / `B436` (the box's size) and `BE92` (the screen at the box). Without EMS
+  `BDA4` = 0 : nothing (the bench without `BENCH_EMS`, the Falcon before 2026-12-24).
+- **0xca5a** : the picture from the stick : si = `4410` / 2, di = `440E` / 2 (towards 0) ; si > 0 : min(si + 8, 12) ; si < 0 : min(4 - si, 8) ;
+  else di > 0 : min(di + 12, 16) ; di < 0 : min(-di, 4) ; else 0 -> `B344`.
+- **0xcb3f** (from 0xd584, the front view, after the speeds 0x9b02 ; then 0x9723, the lights, 0xcf44, the screens 0xd428) : if `B344` <>
+  `089C` : **0xcab9** : DEE6(`B436`) (the background), DED6 the picture `B344` at the hot spot `846`, `848`, DED6 the arm (picture 11h) at
+  the hot spot + `089D`[`B344`] (x, y : a table of the data segment), into `BE82`, then shown ; `089C` = `B344`. `089C` = FFh :
+  0xcb5e (the cockpit drawn again : `B436` = the screen's box then), 0xcf44, 0xc3e4.
+- The box `83E`-`844` and the hot spot `846`, `848` : the cockpit file's block 13 at +0EAh (PCSHIP.V00 : 213, 157 - 296, 199 ; 247, 192 ;
+  V01-V04, V15 : 120, 152 - 203, 199 ; 154, 187 ; V41 : 123, 153 - 195, 199 ; 159, 186). The background is the cockpit's picture, but
+  where a screen (`B45C`, `B470`) crosses the box (PCSHIP.V03 : 5 lines) : 0xd2f7 (end of 0xd428) copies the screen there into it ;
+  the screens are drawn after the hand.
+- Model `hand.py` ; `hand.py check [N]` : WC2.EXE with EMS, random stick, missions 1 (V00) and 032 (V01) : the box on the screen and
+  `BE82` after each 0xcb3f, 0 gap (330 images, pictures 0-3, 5, 6, 9-11, 13-15 : the keyboard's stick never reaches 4, 7, 8, 12, 16 there).

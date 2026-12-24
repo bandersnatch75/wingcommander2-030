@@ -1,7 +1,7 @@
 #!/bin/bash
 # The installer (src/install.i) against the Python tools : INSTT.PRG (src/inst_t.s) on its own drive build/install/hd (the player's
 # WC2.EXE and GAMEDAT\ copied from orig/gog once : data of the copy, never distributed) writes DATA\*.DAT, compared byte for byte with
-# what the Python tools write. Usage : scripts/install_test.sh [VBL] (default 1500).
+# what the Python tools write. Usage : scripts/install_test.sh [VBL] (default 3000).
 source "$(dirname "$0")/hatari-common.sh"
 cd "$ROOT" || exit 1
 HD="$ROOT/build/install/hd"; mkdir -p "$HD"
@@ -13,7 +13,7 @@ tools/venv/bin/python tools-py/wc/make_cmtext.py > /dev/null
 tools/bin/vasmm68k_mot -m68030 -Ftos -quiet -I src -I build/data -o "$HD/INSTT.PRG" src/inst_t.s || exit 1
 rm -rf "$HD/DATA"
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$HATARI" ${HATARI_OPTS[*]/$ROOT\/emu\/hd/$HD} --sound off --fast-forward on --conout 2 \
-  --run-vbls "${1:-1500}" --auto "C:\\INSTT.PRG" 2>&1 | grep -a "INSTT\|GOG"
+  --run-vbls "${1:-3000}" --auto "C:\\INSTT.PRG" 2>&1 | grep -a "INSTT\|GOG"
 REF="$ROOT/build/install/ref"; mkdir -p "$REF"
 tools/venv/bin/python tools-py/wc/make_music.py "$REF/MUSIC.DAT" > /dev/null
 tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$REF/TEXTS.DAT"

@@ -3656,7 +3656,7 @@ in_zero:
 	movem.l	(sp)+,d0/a0
 	rts
 
-in_fixed:	dc.l	in_n_planets0		; (make_flight.FIXED : scenery, gauges, cross, flame, outline, arcs, static)
+in_fixed:	dc.l	in_n_planets0		; (make_flight.FIXED : scenery, gauges, cross, flame, outline, arcs, static, hand)
 		dc.w	0
 		dc.l	-1
 		dc.w	0
@@ -3670,6 +3670,8 @@ in_fixed:	dc.l	in_n_planets0		; (make_flight.FIXED : scenery, gauges, cross, fla
 		dc.w	0
 		dc.l	in_n_vdu
 		dc.w	$1c
+		dc.l	in_n_pilotanm
+		dc.w	3
 		dc.l	0
 
 in_n_flight:	dc.b	"DATA\FLIGHT.DAT",0

@@ -227,6 +227,18 @@ def compare():
     windows += [np.zeros_like(cockpit)] * 9 + [np.ones_like(cockpit)]  # (13, from outside : the whole screen, its black bands too)
     worst, total, drawn, bad = (0, 0), 0, 0, 0
     panel = 0
+    import hand                                             # (the pilot's hand : the original runs without EMS here, its model drawn
+    cases = CASE.read_bytes()                               #  on its screens, the front view : hand.py, checked against it with EMS)
+    size = len(cases) // len(screens)
+    pics, picture = hand.pictures(), image(bl[0][3], collection(bl[0][3])[0])[0]
+    screens = screens.copy()
+    for k, v in enumerate(views):
+        st = cases[k * size + 8:(k + 1) * size]
+        if v == 0 and not os.environ.get("NO_HAND"):      # (NO_HAND=1 : a control, the hand left out : gaps)
+            sw = lambda a: int.from_bytes(st[a:a + 2], "big", signed=True)
+            box = struct.unpack_from("<6h", st, hand.BOX)
+            hand.draw(screens[k], picture, box, hand.pose(sw(0x440E), sw(0x4410)), pics,
+                      [[sw(a + 2 * j) for j in range(4)] for a in (0xB45C, 0xB470)])
     for k, (s, v) in enumerate(zip(screens, views)):
         pal16 = pals[k]
         area = cockpit.copy() if v == 0 else np.zeros_like(cockpit)

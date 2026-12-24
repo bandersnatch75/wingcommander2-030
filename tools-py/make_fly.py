@@ -51,7 +51,7 @@ MISSION_PIECES = ("STATE", "KINDS", "SHIPS", "CLASSES", "OBJECTS", "POINTS", "FL
 VARIABLE_SETS = (1, 4, 5)                                   # (FIXED_SETS : those of the cockpit, COCKPITS)
 COCKPIT_SIZE = 20
 HEAD = 8 + 4 * len(PIECES)
-FIXED_SETS = ("scenery", "gauges", "cross", "flame", "outline", "arcs", "static")
+FIXED_SETS = ("scenery", "gauges", "cross", "flame", "outline", "arcs", "static", "hand")   # (hand : PILOTANM.VGA block 3, hand.py)
 VERSION = 3
 PROGRAMS = {"start": "fly", "fight": "flyf", "lock": "flyl", "jump": "flyj"}
 TL_ROWS = 20                                                # rows of 8 lines of the tiles (src/tiles.i) : the Broadsword's rear view's 153
@@ -427,6 +427,8 @@ def main():
     for k, name in enumerate(FIXED_SETS):                    # (their numbers : fly.i INS_*, RD_STATIC_SET)
         if name == "static":
             got = image_set("VDU.V00", 0x1C)
+        elif name == "hand":
+            got = image_set("PILOTANM.VGA", 3)
         elif name in pointed:
             got = image_set(*pointed[name])
             flags |= {"outline": 1, "arcs": 2}.get(name, 0)
@@ -437,6 +439,7 @@ def main():
     for k, name in enumerate(FIXED_SETS[1:6]):
         consts.append((f"INS_{name.upper()}", k + 1))
     consts.append(("RD_STATIC_SET", FIXED_SETS.index("static")))
+    consts.append(("HAND_SET", FIXED_SETS.index("hand")))
     objects = mission_tables(m, pointed, image_set, piece)
     piece("FLAMES", state68.flames(src.flame_tables()))
     b = blocks((G / "FONTS.FNT").read_bytes())[2][3]

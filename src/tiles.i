@@ -22,7 +22,8 @@ SL_DOTS		equ	28		; number (word), then the boxes drawn on the radar (4 words eac
 SL_DOTS_MAX	equ	12
 SL_TILES	equ	SL_DOTS+2+8*SL_DOTS_MAX	; TL_ROWS longs
 SL_LINE		equ	SL_TILES+4*TL_ROWS	; last line + 1 of the message line drawn (0 : none ; radio_draw.i)
-SL_SIZE		equ	SL_LINE+2
+SL_HAND		equ	SL_LINE+2		; the pilot's hand drawn : its picture + 1 (0 : to draw ; instr_draw.i draw_hand)
+SL_SIZE		equ	SL_HAND+2
 
 ; Lines of the windows : colour of the empty space (red, green, blue, 6 bits : its own colour, that the hits, the explosions change).
 sky:	tst.w	$b8(a5)			; (a jump's flash : the windows in the colour of 8A83, white, for this image ; 0x7139 clears B8)

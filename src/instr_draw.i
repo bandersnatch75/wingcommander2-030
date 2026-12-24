@@ -597,6 +597,7 @@ instr_draw:
 	bsr	in_whole
 	bsr	draw_radar
 	bsr	draw_speeds
+	bsr	draw_hand
 	bsr	draw_shields
 	bsr	draw_lights
 	btst	#0,pp_flags+1		; (a weapons screen with its outline ?)
@@ -724,6 +725,136 @@ draw_lights:
 	section	bss
 lt_last:	ds.b	8
 	section	text
+
+; The pilot's hand on the stick (the original with expanded memory : 0xcb3f after 0x9b02 ; model tools-py/wc/hand.py) : its picture
+; from the stick (0xca5a) ; when it is not the one this screen shows : the box (83E-844, the cockpit file's block 13 : PC words) = the
+; cockpit's picture, then the hand (set HAND_SET, the picture at the hot spot 846, 848) and the arm (picture 17 at hand_arm's place),
+; both limited to the box.
+draw_hand:
+	move.w	STICK_Y(a5),d0		; si = yaw / 2, di = pitch / 2 (towards 0)
+	bpl.s	.y
+	addq.w	#1,d0
+.y:	asr.w	#1,d0
+	move.w	STICK_P(a5),d1
+	bpl.s	.p
+	addq.w	#1,d1
+.p:	asr.w	#1,d1
+	tst.w	d0
+	ble.s	.a
+	addq.w	#8,d0			; si > 0 : min(si + 8, 12)
+	moveq	#12,d2
+	bra.s	.m
+.a:	bge.s	.b
+	neg.w	d0			; si < 0 : min(4 - si, 8)
+	addq.w	#4,d0
+	moveq	#8,d2
+	bra.s	.m
+.b:	move.w	d1,d0
+	ble.s	.c
+	add.w	#12,d0			; di > 0 : min(di + 12, 16)
+	moveq	#16,d2
+	bra.s	.m
+.c:	neg.w	d0			; di < 0 : min(-di, 4) ; 0
+	moveq	#4,d2
+.m:	cmp.w	d2,d0
+	ble.s	.k
+	move.w	d2,d0
+.k:	move.l	slot,a1
+	addq.w	#1,d0
+	cmp.w	SL_HAND(a1),d0
+	beq	.f
+	move.w	d0,SL_HAND(a1)
+	subq.w	#1,d0
+	move.w	d0,hand_pic
+	move.l	in_clip,-(sp)
+	move.l	in_clip+4,-(sp)
+	lea	$83e(a5),a0		; the box (PC words)
+	lea	in_clip,a1
+	moveq	#4-1,d1
+.bx:	move.w	(a0)+,d0
+	ror.w	#8,d0
+	move.w	d0,(a1)+
+	dbra	d1,.bx
+	moveq	#0,d7			; (the screens' parts in the box kept : 0xd2f7 keeps them in the hand's background)
+	bsr	hand_screens
+	movem.w	in_clip,d0-d3
+	bsr	in_restore
+	move.w	hand_pic,d1
+	moveq	#HAND_SET,d0
+	bsr	in_image
+	bsr.s	.hot
+	bsr	in_picture
+	move.w	hand_pic,d1
+	lea	hand_arm(pc,d1.w*2),a0
+	move.b	(a0)+,d4
+	move.b	(a0),d5
+	moveq	#17,d1
+	moveq	#HAND_SET,d0
+	bsr	in_image
+	bsr.s	.hot
+	ext.w	d4
+	ext.w	d5
+	add.w	d4,d2
+	add.w	d5,d3
+	bsr	in_picture
+	moveq	#1,d7
+	bsr	hand_screens
+	move.l	(sp)+,in_clip+4
+	move.l	(sp)+,in_clip
+.f:	rts
+.hot:	move.w	$846(a5),d2		; the hot spot (PC words)
+	ror.w	#8,d2
+	move.w	$848(a5),d3
+	ror.w	#8,d3
+	rts
+
+; The parts of the two screens (D_WSCREEN, D_SCREEN) inside the box in_clip : d7 = 0 copied into hand_buf, 1 put back.
+hand_screens:
+	lea	hand_buf,a3
+	lea	D_WSCREEN(a5),a2
+	bsr.s	.one
+	lea	D_SCREEN(a5),a2
+.one:	movem.w	(a2),d0-d3
+	lea	in_clip,a0
+	cmp.w	(a0),d0
+	bge.s	.a
+	move.w	(a0),d0
+.a:	cmp.w	2(a0),d1
+	bge.s	.b
+	move.w	2(a0),d1
+.b:	cmp.w	4(a0),d2
+	ble.s	.c
+	move.w	4(a0),d2
+.c:	cmp.w	6(a0),d3
+	ble.s	.d
+	move.w	6(a0),d3
+.d:	sub.w	d0,d2			; width - 1
+	bmi.s	.f
+	sub.w	d1,d3
+	bmi.s	.f
+	addq.w	#1,d2
+	mulu.w	#PX,d2			; bytes a line
+	subq.w	#1,d2
+	mulu.w	#LINE,d1
+	move.l	target,a1
+	add.l	d1,a1
+	lea	(a1,d0.w*PX),a1
+.y:	move.l	a1,a0
+	move.w	d2,d0
+	tst.w	d7
+	bne.s	.p
+.s:	move.b	(a0)+,(a3)+
+	dbra	d0,.s
+	bra.s	.n
+.p:	move.b	(a3)+,(a0)+
+	dbra	d0,.p
+.n:	lea	LINE(a1),a1
+	dbra	d3,.y
+.f:	rts
+
+; 089D : the arm's place from the hand's hot spot, per picture (x, y ; WC2.EXE's data segment)
+hand_arm:	dc.b	6,-3, 7,2, 7,9, 7,12, 8,13, 0,-1, -1,-1, -4,-1, -6,-1, 6,0, 8,0, 10,0, 13,3, 8,-7, 6,-9, 5,-11, 5,-14
+	even
 
 ; Numbers of the speeds (0x9b02) : wanted, then real.
 draw_speeds:
@@ -1875,6 +2006,7 @@ wp_version:	dc.w	0
 in_talker:	dc.w	-1		; the ship that talks (sight_target)
 sb_args:	ds.w	3
 sb_object:	ds.w	1
+hand_pic:	dc.w	0		; (draw_hand)
 in_aim:		dc.w	-1		; target of the sight, locked
 in_aim_l:	dc.w	0
 in_aim_box:	dc.b	-1		; is it boxed ?
@@ -1900,5 +2032,6 @@ lay_ch:		ds.b	2		; (in_layout : a character, 0)
 lay_end:	ds.l	1
 lay_mode:	ds.w	1
 in_kept:	ds.b	PX*IN_W*IN_H
+hand_buf:	ds.b	2*PX*84*48		; (hand_screens : two parts of at most the box's size, 84 x 48)
 wp_kept:	ds.b	PX*IN_W*IN_H
 	section	text

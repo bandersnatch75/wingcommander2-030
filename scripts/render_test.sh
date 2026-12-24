@@ -1,6 +1,7 @@
 #!/bin/bash
 # Pixels of the flight's display (src/fly.s) against the original's screen : states of WC2.EXE run in the bench, drawn by
 # RENDT.PRG in Hatari (tools-py/wc/test_render.py). Usage : scripts/render_test.sh [STEPS [EVERY [SEED [DAMAGE]]]] ; VBL : maximum.
+[ -n "$RENDT8" ] && export MACHINE=${MACHINE:-tt}   # (the 8-bit programs refuse a Falcon)
 source "$(dirname "$0")/hatari-common.sh"
 cd "$ROOT" || exit 1
 tools/venv/bin/python tools-py/wc/test_render.py case "${1:-300}" "${2:-5}" "${3:-1}" "${4:-0}" | tail -1 || exit 1

@@ -29,7 +29,8 @@ OUTPUT = Path(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1] != "pieces" else
 REF = ROOT / "build/campaign/ref"
 
 
-FIXED = {"scenery": ("PLANETS.V00", 0), "cross": ("COCKPIT.VGA", 0), "flame": ("OBJECTS.VGA", 0), "static": ("VDU.V00", 0x1C)}
+FIXED = {"scenery": ("PLANETS.V00", 0), "cross": ("COCKPIT.VGA", 0), "flame": ("OBJECTS.VGA", 0), "static": ("VDU.V00", 0x1C),
+         "hand": ("PILOTANM.VGA", 3)}
 OUTSIDE = [0x140, 0x80, 0, 0x18]                            # (0B25's 4 words : the view from outside's window, WC2.EXE's)
 
 
