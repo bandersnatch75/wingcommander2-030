@@ -76,6 +76,9 @@ explain the choices to the owner in French.
   pixels in a cockpit (count 0) is skipped (it looped 65536 times : the freeze of mission 032).
 - **The pilot's hand** (EMS only in the original : `draw_hand`, instr_draw.i ; fixed set `HAND_SET` = PILOTANM.VGA block 3) : `render_test.sh`
   draws `hand.py`'s hand on the original's screens (the bench has no EMS) ; `NO_HAND=1` : without it (a control).
+- **The object on the view ?** (0x42f60, the collisions) : `weapons.seen` + `weapons.box_of` (scale.box ; None : projected only, the tests
+  without images), `test_weapons.py N 0 SEED "collision, on the view"` (the bench's driver ; `NO_BOX=1` : the control) ; 68030 `w_seen` /
+  `fl_box_seen` (fly.s : object_image + in_box) ; RENDT's `RENDT.SEE` against `test_render.py` (the line "0x42f60").
 - **A crash** (vectors 2-8 while `main` runs) : `falcon.i` ex_trap : the program's `ex_clean`, the usual exit, "Exception n, PC +x,
   address a", Pterm(`EX_CODE` 99) ; FLIGHT or FSCENE ended so : CAMP / the flight leave too (`ex_leave`). `-DEX_TEST=n` (fly.s) : an illegal
   instruction at step n ; `-DMEM_START` (with `-DMEM_LEFT`) : the memory free as FLIGHT starts.

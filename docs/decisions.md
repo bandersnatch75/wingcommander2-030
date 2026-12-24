@@ -540,6 +540,21 @@ hardware-tests.md and decisions.md), against WC2 :
 - **Asteroids that never struck** (WC1 0002627 : 0x48610, the object on the view ?) : **here in another form** : WC2's 0x42f60 (the
   same question : the object's box from SUPERTM, entry DF1E, against the view's clip BD34) is `weapons.seen` / the 68030's : "projected"
   only (SCREEN_X not HIDDEN). An asteroid, a missile or debris touching a ship while projected but outside the window : the original
-  takes it out silently, the port strikes. The tests stub DF1E (always 1), as the port. To do : the box (`scale.box`, `object_image` +
-  the scaler's box-only mode) ; the tests with the bench's driver.
+  takes it out silently, the port strikes. The tests stub DF1E (always 1), as the port. **Fixed the same day** : below.
 - Not for WC2 : the Secret Missions' and the floppy copy's conversions, Paula, the joypad's Pause (reverted), the 4 MB version.
+
+## 2026-12-24 : 0x42f60, "the object on the view ?", as the original (owner : "corrige 0x42f60")
+- 0x42f60 (called twice, by the collisions 0x49ce9 : a missile that touches, an asteroid or a stray missile touching a ship) :
+  projected, then SUPERTM's entry DF1E(BD34, SCREEN_X + B1A, 47F4 + B1C, the images 4A24, IMAGE, 4880 angle, 4C0E scale, 4B82
+  flags) : the box of the image against the clip of BD34 (BD38 : the view's window). Not seen and (front view or not the
+  player) : taken out silently ; else it explodes, strikes.
+- Model : `weapons.seen` with `weapons.box_of(m, i, clip)` (scale.box) ; None (no images : the random tests, loop68) : projected
+  only. `test_weapons.py N 0 SEED "collision, on the view"` : the objects projected at random places, the bench's own DF1E and
+  `test_weapons.bench_box` : 0 gap (200 + 2 x 300 calls) ; `NO_BOX=1`, the control : 2, 14, 7 gaps. The real flight of
+  test_weapons (and test_ai, test_jumps) : `bench_box` too.
+- 68030 : `w_seen` (weapons.i) ; `w_box_seen` = `fl_box_seen` (fly.s : `object_image`, then `in_box`, the box the sight's
+  brackets already use, against BD38's clip) ; LOOPT has none (projected only, as the model there). RENDT* write `w_seen` of
+  objects 0-67 after each image (`RENDT.SEE`) and `test_render.py` compares it with the model's on the bench's images :
+  `STATE=lock scripts/render_test.sh 600 3 2 3` : 2531 objects, 154 projected but outside the window, 0 different ;
+  `render_test.sh 300 3 1 3` : 1477, 56, 0. `ONLY=collision loop68` 0 gap.
+- Seen on the way : `test_weapons.py 30 100 4`, part 2 (the player shoots) : 1 gap at A904, the same before this work.

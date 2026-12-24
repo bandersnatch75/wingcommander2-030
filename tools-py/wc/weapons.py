@@ -38,10 +38,18 @@ buoy = tail_turret = no_pilot = pilot
 TAIL_DI = 0                                             # (ai.tail_turret : a register that the original never wrote)
 
 
+box_of = None      # (m, i, clip) -> the box of object i's image (scale.box), None : outside ; None here : the tests without images
+
+
 def seen(m, i):
-    """0x42f60 : is the image of object i in the view ? (Here : its centre in front of the camera ; the original tests its
-    rectangle.)"""
-    return m.w(SCREEN_X + 2 * i) != m16(HIDDEN)
+    """0x42f60 : is the image of object i in the view ? Projected, and its box (SUPERTM's entry DF1E : the image at the place of
+    the screen + B1A, B1C ; IMAGE, 4C0E scale, 4880 angle, 4B82 flags) inside the clip of BD34 (the view's window). Without
+    box_of (no images) : projected only."""
+    if m.w(SCREEN_X + 2 * i) == m16(HIDDEN):
+        return False
+    if box_of is None:
+        return True
+    return box_of(m, i, tuple(m.w(0xBD38 + 2 * k) for k in range(4))) is not None
 
 
 sound = f.play_at

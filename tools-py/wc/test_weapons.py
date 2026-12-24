@@ -113,7 +113,33 @@ FUNCTIONS = {
     "hit of an asteroid": (0x49C6B, lambda m, r: [thing(m, r, (9,)), r.choice([0, 3])], lambda m, a: w.asteroid_hit(m, *a)),
     "collision": (0x49CE9, lambda m, r: [thing(m, r, range(8, 15))], lambda m, a: w.collision(m, a[0])),
     "objects": (0x4942A, lambda m, r: [], lambda m, a: w.objects(m)),
+    "collision, on the view": (0x49CE9, lambda m, r: on_view(m, r), lambda m, a: w.collision(m, a[0])),
 }
+REAL_DRAW = {"collision, on the view"}                  # (the driver's own box, DF1E : weapons.seen with box_of)
+
+
+def on_view(m, rnd):
+    """A collision, the objects projected at random places of the screen and around it (0x42f60 : the box against the view)."""
+    for i in range(loop.NVIEW):
+        if m.l(0x4A24 + 4 * i) == 0:                    # (no images : never projected in the game)
+            m.sw(w.SCREEN_X + 2 * i, w.HIDDEN)
+        elif m.w(f.TYPE + 2 * i) and rnd.random() < 0.8:
+            m.sw(w.SCREEN_X + 2 * i, rnd.randint(-330, 330))
+            m.sw(0x47F4 + 2 * i, rnd.randint(-200, 200))
+    return [thing(m, rnd, range(8, 15))]
+
+
+def bench_box(o):
+    """weapons.box_of from the images in the bench's memory (as test_instruments.bounds)."""
+    import scale
+
+    def box_of(m, i, clip):
+        at = (m.w(0x4A26 + 4 * i) & 0xFFFF) * 16 + (m.w(0x4A24 + 4 * i) & 0xFFFF)
+        n = int.from_bytes(o.b.mu.mem_read(at, 4), "little")
+        block = bytes(o.b.mu.mem_read(at, n))
+        return scale.box(block, m.w(0x46DC + 2 * i), m.w(w.SCREEN_X + 2 * i) + m.w(0xB1A), m.w(0x47F4 + 2 * i) + m.w(0xB1C),
+                         m.w(0x4C0E + 2 * i), m.w(0x4880 + 2 * i), m.w(0x4B82 + 2 * i), clip)
+    return box_of
 
 
 def second(m, rnd):
@@ -445,8 +471,11 @@ def functions(o, n, rnd, rep, only=None):
             m = f.Mem(d0, TABLES)
             battle(m, rnd)
             for a in (0xDF1E, 0xDED2, 0xDEEA):
+                if a == 0xDF1E and name in REAL_DRAW:
+                    continue
                 m.sw(a, stub & 15)
                 m.sw(a + 2, stub >> 4)
+            w.box_of = bench_box(o) if name in REAL_DRAW and not os.environ.get("NO_BOX") else None   # (NO_BOX : the control)
             a = args(m, rnd)
             before = bytes(m.d)
             if WATCH and (g := model_gap(m, a, model, o, off, before)):
@@ -564,6 +593,7 @@ def fight(o, nsteps, rnd, rep, out=(0x52FC3, 0x3DB1E, 0x3E523, 0x3DD33, 0x44BC3)
     of place() ; upkeep(m) : [(address, bytes)] written in both before each step. frame : the steps taken from the frame (0x736d,
     0x738e : the keys only without a jump going on, 7D52) instead of the keys' function."""
     b, mu = o.b, o.b.mu
+    w.box_of = bench_box(o)                             # (the real flight : the driver's own boxes, 0x42f60)
     for off in out:
         take_out(o, off)
     b.press("t", 8)                                     # (screen of the target : the cross of the navigation point, an object, goes)

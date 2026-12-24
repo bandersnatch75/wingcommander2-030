@@ -1817,6 +1817,25 @@ w_weapon_key:
 ; d0.w = object, d1.w = by : its end (0x2e530) -> d0.w = 1 : it is the end of it. In the original two missiles side by side can
 ; destroy each other without end (G_DYING is cleared by each end of chain) until the stack goes over the data : here, the
 ; chain stops as a whole at the depth DEEPEST.
+; d0.w = object -> Z = 0 : its image is in the view (0x42f60) : projected (SCREEN_X not HIDDEN), and its box, as SUPERTM's entry
+; DF1E gives it, inside the clip of BD34 (w_box_seen : the display's, fly.s ; 0, the tests without images : projected only).
+; Keeps every register but d0.
+w_seen:
+	cmp.w	#HIDDEN,O_SCREEN_X(a5,d0.w*2)
+	beq.s	.no
+	tst.l	w_box_seen
+	beq.s	.yes
+	move.l	a0,-(sp)
+	move.l	w_box_seen,a0
+	jsr	(a0)			; (d0.w = object -> d0.w = 1 : seen)
+	move.l	(sp)+,a0
+	tst.w	d0
+	rts
+.yes:	moveq	#1,d0
+	rts
+.no:	moveq	#0,d0
+	rts
+
 w_destroy:
 	movem.l	d6-d7,-(sp)
 	move.w	d0,d7
@@ -3421,7 +3440,8 @@ w_collision:
 	beq	.f
 	tst.b	O_LAUNCHED(a5,d7.w)
 	bgt	.f
-	cmp.w	#HIDDEN,O_SCREEN_X(a5,d7.w*2)
+	move.w	d7,d0
+	bsr	w_seen
 	bne.s	.boom
 	move.w	d7,d0
 	tst.w	G_VIEW(a5)
@@ -3468,7 +3488,8 @@ w_collision:
 	bne.s	.bump
 	cmp.b	#-1,O_OWNER(a5,d6.w)
 	bne.s	.bump
-.gone:	cmp.w	#HIDDEN,O_SCREEN_X(a5,d6.w*2)
+.gone:	move.w	d6,d0
+	bsr	w_seen
 	bne.s	.bump
 	tst.w	G_VIEW(a5)
 	beq.s	.gone1
@@ -4467,6 +4488,9 @@ w_flash:
 	clr.w	$939d(a5)
 	rts
 
+	section	bss
+w_box_seen:	ds.l	1		; (w_seen : the box of an object's image against the view, or 0)
+	section	text
 	section	bss
 w_depth:	ds.w	1		; explosions that cause one another
 w_cut:		ds.w	1

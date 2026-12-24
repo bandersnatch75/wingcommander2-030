@@ -99,6 +99,7 @@ def case(steps, every, seed, damage):
     pictures, late = Pictures(), [0]
     ever = bytearray(7)                                     # (the lights lit since the start)
     states, screens, palettes, n, aimed, talking, lines, fields = [], [], [], [0], [bytes(8)], [None], [0], [0]
+    seen = []                                               # (0x42f60 for objects 0-67 : weapons.seen, the boxes from the bench)
 
     def sight_end(*_):                                      # (the sight is drawn before the choice of the target, the radio's talk)
         sight[0] = m = f.Mem(bytearray(b.dgroup()), None)
@@ -137,6 +138,7 @@ def case(steps, every, seed, damage):
                 ever[:] = bytes(a | b_ | (c != 0) for a, b_, c in zip(ever, now, d[instruments.LIGHTS:instruments.LIGHTS + 7]))
                 d[0xFF60:0xFF67] = ever
                 states.append(aimed[0] + state68.convert(bytes(d)))
+                seen.append(seen_all(o, d))
                 m = f.Mem(bytearray(d))
                 if LOCKS and not m.w(0x9389):
                     scr = instruments.Screen(np.where(pictures.cockpit >= 0, pictures.cockpit, 0).astype(np.uint8))
@@ -204,14 +206,50 @@ def case(steps, every, seed, damage):
             b.press(rnd.choice(["w", "g", "enter", "space"]), 14)
         b.tick()
     CASE.write_bytes(b"".join(states))
-    np.savez_compressed(SCREENS, screens=np.array(screens), palettes=np.array(palettes), views=[int.from_bytes(s[0x9391:0x9393], "big") for s in states],
+    np.savez_compressed(SCREENS, screens=np.array(screens), palettes=np.array(palettes), seen=np.array(seen), views=[int.from_bytes(s[0x9391:0x9393], "big") for s in states],
                         flames=[flames(s[8:]) for s in states],
                         locks=[(s[4 + 1], int.from_bytes(s[8 + a:10 + a], "big")) for s in states for a in (0x46CF,)])
     print(f"{len(states)} states of the original ({lines[0]} with the message line, {talking[0] or 0} with a ship that talks, {fields[0]} with a message of a screen), {n[0]} steps ; {late[0]} target screens late in the original")
 
 
+def seen_all(o, d):
+    """0x42f60 for objects 0-67 (weapons.seen with the images of the bench) : 1 seen, 0 hidden, 3 projected but its box outside the
+    window, 2 not compared (types below 8 : never asked by the game ; no images)."""
+    import test_weapons
+    import weapons
+    weapons.box_of = test_weapons.bench_box(o)
+    m = f.Mem(bytearray(d))
+    out = []
+    for i in range(68):
+        if m.w(f.TYPE + 2 * i) < 8 or m.l(0x4A24 + 4 * i) == 0:
+            out.append(2)
+        else:
+            out.append(1 if weapons.seen(m, i) else 3 if m.w(weapons.SCREEN_X + 2 * i) != f.m16(weapons.HIDDEN) else 0)
+    weapons.box_of = None
+    return out
+
+
+def compare_seen(z):
+    """RENDT.SEE (fly.s : w_seen after each image) against the model's."""
+    see = ROOT / "emu/hd/RENDT.SEE"
+    if "seen" not in z or not see.exists():
+        return 0
+    want = z["seen"]
+    got = np.frombuffer(see.read_bytes(), np.uint8)[:want.size].reshape(-1, 68) != 0
+    use = want != 2
+    bad = int((use & (got != (want == 1))).sum())
+    off = int((want == 3).sum())
+    print(f"0x42f60 : {int(use.sum())} objects asked ({off} projected but outside the window), {bad} different")
+    if bad:
+        k, i = map(int, np.argwhere(use & (got != (want == 1)))[0])
+        print(f"   ex. image {k}, object {i} : 68030 {int(got[k, i])}, model {int(want[k, i])}")
+    see.unlink()
+    return 1 if bad else 0
+
+
 def compare():
     z = np.load(SCREENS)
+    bad_seen = compare_seen(z)
     screens, views = z["screens"], z["views"]
     data = OUTPUT.read_bytes() if OUTPUT.exists() else b""
     px = 1 if os.environ.get("RENDT8") else 2               # (RENDT8=1 : the TT's program, indexes : compared by their colours in the original's palette)
@@ -270,7 +308,7 @@ def compare():
     gap = np.zeros((200, 320, 3), np.uint8)
     gap[(got[k] != pal16[screens[k]]) & (windows[views[k]] | (cockpit & (views[k] == 0)))] = 255
     Image.fromarray(np.concatenate([rgb(pal16[screens[k]]), rgb(got[k].astype(int)), gap], 1)).save(ROOT / "shots/render_gap.png")
-    return 1 if bad else 0
+    return 1 if bad or bad_seen else 0
 
 
 if __name__ == "__main__":

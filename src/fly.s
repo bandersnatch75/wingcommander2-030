@@ -123,6 +123,7 @@ VW_SIZE		equ	32
 
 main:
 	move.l	#fl_ex_clean,ex_clean	; (an exception : falcon.i's ex_trap)
+	move.l	#fl_box_seen,w_box_seen	; (0x42f60 : the box of an object against the view, weapons.i)
 	ifd	MEM_START		; (tests : the memory free as the flight starts, before its own : with MEM_LEFT)
 	bsr	mem_left
 	endc
@@ -1239,6 +1240,27 @@ draw_objects:
 	bra.s	.o
 .f:	rts
 
+; w_seen's box (0x42f60, weapons.i) : d0.w = object (projected) -> d0.w = 1 : its image's box (in_box, as SUPERTM's DF1E) inside
+; the clip of BD34 (BD38 : x0, y0, x1, y1), else 0 ; no image here : 1 (projected). Keeps every other register.
+fl_box_seen:
+	movem.l	d1-d7/a0-a6,-(sp)
+	move.l	scl_clip,-(sp)
+	move.l	scl_clip+4,-(sp)
+	move.w	d0,d4
+	bsr	object_image
+	beq.s	.yes
+	move.l	$bd38(a5),scl_clip
+	move.l	$bd3c(a5),scl_clip+4
+	bsr	in_box
+	beq.s	.out
+.yes:	moveq	#1,d0
+	bra.s	.f
+.out:	moveq	#0,d0
+.f:	move.l	(sp)+,scl_clip+4
+	move.l	(sp)+,scl_clip
+	movem.l	(sp)+,d1-d7/a0-a6
+	rts
+
 ; Object d4.w -> a0 = its image, scl_x, scl_y, scl_s, scl_angle, scl_flags ; Z = 1 : no image. Destroys d0, d1, d5, a1, a4.
 object_image:
 	moveq	#0,d0
@@ -1358,6 +1380,12 @@ render_test:
 	addq.l	#8,sp
 	move.w	d0,h_out
 	bmi	.f
+	clr.w	-(sp)			; (w_seen of objects 0-67 after each image : RENDT.SEE, 0x42f60 against test_render.py)
+	pea	name_see
+	move.w	#$3c,-(sp)
+	trap	#1
+	addq.l	#8,sp
+	move.w	d0,h_see
 .n:	pea	in_head			; target, kept, boxed, the ship that talks (words) of the sight : those of the step before
 	move.l	#8,-(sp)
 	move.w	h_in,-(sp)
@@ -1391,6 +1419,20 @@ render_test:
 .t:	move.l	screen_back,a0
 	move.l	slot_back,a1
 	bsr	draw_image
+	lea	see_buf,a2
+	moveq	#0,d6
+.sv:	move.w	d6,d0
+	bsr	w_seen
+	sne	(a2)+
+	addq.w	#1,d6
+	cmp.w	#68,d6
+	blo.s	.sv
+	pea	see_buf
+	move.l	#68,-(sp)
+	move.w	h_see,-(sp)
+	move.w	#$40,-(sp)
+	trap	#1
+	lea	12(sp),sp
 	move.l	screen_back,-(sp)
 	move.l	#SCR_SIZE,-(sp)
 	move.w	h_out,-(sp)
@@ -1408,12 +1450,20 @@ render_test:
 	move.w	#$3e,-(sp)
 	trap	#1
 	addq.l	#4,sp
+	move.w	h_see,-(sp)
+	move.w	#$3e,-(sp)
+	trap	#1
+	addq.l	#4,sp
 .f:	rts
 	section	data
 name_in:	dc.b	"RENDT.IN",0
 name_out:	dc.b	"RENDT.OUT",0
+name_see:	dc.b	"RENDT.SEE",0
 	even
 	section	bss
+h_see:		ds.w	1
+see_buf:	ds.b	68
+	even
 in_head:	ds.w	4
 h_in:	ds.w	1
 h_out:	ds.w	1
