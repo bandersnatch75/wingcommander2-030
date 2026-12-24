@@ -1,6 +1,6 @@
 ==============================================================================
        Wing Commander II 030 - Atari Falcon030 and TT030 port
-                       version 0.2 (test version)
+                       version 0.3 (test version)
 ==============================================================================
 
 Wing Commander II 030 is an unofficial, non-commercial port of Wing Commander
@@ -12,7 +12,7 @@ version), and the Atari converts it once, at the first start.
 This is a test version, developed and tested under the Hatari emulator.
 Thank you for trying it and for reporting what you see (section 6).
 
-New in 0.2: a new sound choice on the Falcon, DIGITAL INSTRUMENTS (BETA): the
+New in 0.3: a new sound choice on the Falcon, DIGITAL INSTRUMENTS (BETA): the
 music of the Roland MT-32 played by sampled instruments on the DSP (section
 4). Fixed: the opening's orchestra now plays at its own pace (it skipped
 steps), and a crash in flight when the navigation screen showed a point off
