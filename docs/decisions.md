@@ -615,3 +615,16 @@ hardware-tests.md and decisions.md), against WC2 :
 - So skipping silent channels alone saves nothing at the worst moments of a fight : the effects' tails fill the OPL2. With samples, the
   effects need a cap of their OPL2 channels (4 : their tails cut sooner than the original's) for 12-16 voices. One fight of mission 1,
   one run : other missions (big ships, more enemies) may hold more.
+- **Then, the effects alone and two more missions** (same day, owner : "lance-le") : with the music on the OPL2, the music takes voices
+  back and cuts the effects' tails : the counts above are too low for the sampler's case. `sfx_voices.py` now feeds a second
+  `opl2.Light` with only the effects' voices' writes (and the key off of an effect's note whose voice the music takes in the same tick) :
+  "effects alone", their tails ringing to the end. Missions started by `WC_ARGS="Origin s S m M"`, `scripts/sfx_fight.txt` (the room,
+  then 6 rounds of turns, guns, burner, missiles ; 1800 ticks more) :
+  | mission | effects, key on | alone, gain > 0 | alone, above 48 dB | the busiest seconds (alone, mean) |
+  |---|---|---|---|---|
+  | 011 (shots_ems.txt, 2 fights) | max 5, 99 % 3 | max 9, 99 % 8, mean 2.2 | max 8, 99 % 7 | 7.5 to 8 for 3 s |
+  | 032 (the Concordia, carriers launching) | max 5, 99 % 4 | max 8, 99 % 7, mean 1.8 | max 6, 99 % 6 | 6.4 |
+  | 051 (a short fight) | max 3 | max 5, 99 % 4 | - | 3.3 |
+- **So the effects alone fill the OPL2 at the worst** (their tails, not their notes) ; above 48 dB, more than 4 channels 3.4 % (032) to 9 %
+  (011) of the flight's time. The cap is the choice : 4 channels (the quietest tail stolen) : 169 cycles, the sampler 13 voices (16
+  fused), tails above 48 dB cut 3-9 % of the time ; 5 : 203, 11 (15) ; 6 : 237, 10 (13) ; none : 8 (10), the whole OPL2.
