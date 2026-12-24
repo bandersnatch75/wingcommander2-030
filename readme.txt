@@ -1,6 +1,6 @@
 ==============================================================================
        Wing Commander II 030 - Atari Falcon030 and TT030 port
-                       version 0.1 (test version)
+                       version 0.2 (test version)
 ==============================================================================
 
 Wing Commander II 030 is an unofficial, non-commercial port of Wing Commander
@@ -9,8 +9,14 @@ Falcon030 and TT030. The programs contain no code of the original game, nor
 its graphics, music, texts or missions: you bring your own copy (the GOG
 version), and the Atari converts it once, at the first start.
 
-This is a first test version, developed and tested under the Hatari emulator.
+This is a test version, developed and tested under the Hatari emulator.
 Thank you for trying it and for reporting what you see (section 6).
+
+New in 0.2: a new sound choice on the Falcon, DIGITAL INSTRUMENTS (BETA): the
+music of the Roland MT-32 played by sampled instruments on the DSP (section
+4). Fixed: the opening's orchestra now plays at its own pace (it skipped
+steps), and a crash in flight when the navigation screen showed a point off
+the radar.
 
 
 ------------------------------------------------------------------------------
@@ -37,13 +43,15 @@ Thank you for trying it and for reporting what you see (section 6).
 ------------------------------------------------------------------------------
 
   1. Copy the four programs (WC2.PRG, FLIGHT.PRG, FLIGHT8.PRG, FSCENE.PRG)
-     into a folder of the hard disk.
+     and the folder DATA of the archive (it holds SAMPLES.DAT, the sampled
+     instruments) into a folder of the hard disk.
   2. Copy WC2.EXE, SO1.EXE, SO2.EXE and the whole folder GAMEDAT of your GOG
      copy into that same folder:
          WC2.PRG
          FLIGHT.PRG
          FLIGHT8.PRG
          FSCENE.PRG
+         DATA\SAMPLES.DAT
          WC2.EXE
          SO1.EXE
          SO2.EXE
@@ -56,7 +64,7 @@ it into the folder DATA (12 files, about 11 MB written; about 2 minutes under
 the Hatari emulator, it can take longer on a real machine). The next starts
 read DATA directly. Keep WC2.EXE and GAMEDAT: the game still reads the
 scenes, the speech and the pictures there, and saves your games in
-SAVEGAME.WC2. To convert again, delete the folder DATA.
+SAVEGAME.WC2. To convert again, delete the files of DATA except SAMPLES.DAT.
 
 
 ------------------------------------------------------------------------------
@@ -77,6 +85,10 @@ SAVEGAME.WC2. To convert again, delete the folder DATA.
     fields, guided missiles and torpedoes.
   - Music and sound effects: the PC's AdLib card (its OPL2 chip synthesised
     by the Falcon's DSP, or by the 68030 on the TT), or a Roland MT-32.
+  - BETA, Falcon only: the MT-32's music played by 13 sampled voices on the
+    DSP, the sound effects on its AdLib chip (4 of its channels). Not yet
+    tried on a real Falcon: its DSP may be short of time (crackles or a
+    slower music: please report).
 
 Not yet: Special Operations 1 and 2.
 
@@ -89,8 +101,9 @@ number and two addresses: please note that line.
 ------------------------------------------------------------------------------
 
 At the start, on the screen of the machine, choose the sound: 1 no sound,
-2 the AdLib, 3 a Roland MT-32 on the MIDI port (without a key, 2 is chosen
-after 10 s).
+2 the AdLib, 3 a Roland MT-32 on the MIDI port, 4 digital instruments (BETA,
+on a Falcon: DATA\SAMPLES.DAT needed, else the AdLib) (without a key, 2 is
+chosen after 10 s).
 
 Those of the PC version (see its manual): keyboard and mouse. The main ones:
 
@@ -155,6 +168,10 @@ The port (the programs and their sources) is free software under the MIT
 licence: see LICENSE.TXT. One exception: the synthesis of the AdLib's chip
 (on the DSP, and on the 68030 for the TT) is under the GNU LGPL, version 2.1
 or later: see LGPL.TXT.
+
+The sampled instruments (DATA\SAMPLES.DAT, choice 4): a selection of the
+Fluid R3 GM SoundFont, Copyright 2000-2002, 2008 Frank Wen, 2008 Toby Smithe,
+MIT licence: see FLUIDR3.TXT.
 
 Thanks to Nuke.YKT for Nuked OPL3 (https://github.com/nukeykt/Nuked-OPL3,
 Copyright (C) 2013-2020 Nuke.YKT, GNU LGPL): the envelope of that synthesis

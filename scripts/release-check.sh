@@ -16,6 +16,7 @@ if [ ! -s "$HDN/DATA/FLYSCENE.INR" ]; then
   rm -rf "$T"; mkdir -p "$HDN"
   cp -Rc orig/gog/GAMEDAT "$HDN/" && cp orig/gog/WC2.EXE orig/gog/SO1.EXE orig/gog/SO2.EXE "$HDN/" || exit 1
   cp "$REL"/*.PRG "$HDN/" || exit 1
+  [ -d "$REL/DATA" ] && { mkdir -p "$HDN/DATA"; cp "$REL"/DATA/* "$HDN/DATA/"; }   # (SAMPLES.DAT : the DATA\ of the zip)
   echo "== install (Falcon 16 MHz, RGB)"
   s=$(date +%s)
   HD="$HDN" scripts/series.sh WC2.PRG 9000 1 1 "$T/install" > /dev/null || { echo "   FAILED : install" >&2; exit 1; }
