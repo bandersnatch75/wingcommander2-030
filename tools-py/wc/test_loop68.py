@@ -113,6 +113,19 @@ def random_instruments(m, rnd):
     m.sw(instruments.SLOT + 8, rnd.choice([3, 5]))
     m.sb(loop.POINT, rnd.randint(0, 5))
     m.sw(0x8A80, rnd.randint(0, 1))
+    if rnd.random() < 0.4:                                  # (the centre screen just changed : 0x2a020 ; the wingman's target, 4696 ;
+        import radio                                        #  a target not shown, 70A8 / 70D0 ; the lock's words)
+        m.sw(radio.SLOT_SHOWN + 2, rnd.choice([0, 1, 4, 5]))
+    m.sw(0x4696, rnd.choice([0, 0, 0, 1]))
+    m.sw(0x468B, rnd.choice([-1, 1, 2, 9]))
+    for i in range(10):
+        m.sw(0x70A8 + 2 * i, rnd.choice([0, 0, 1]))
+        m.sw(0x70D0 + 2 * i, rnd.choice([0, 0x14, 0x20, 0x27, 0x28, 0x30]))
+    for k in range(0x14, 0x28):
+        m.sw(0xA8C + 2 * k, rnd.choice([0, 1]))
+    m.sw(0x46CF, rnd.choice([-1, -1, 0, 3]))
+    m.sw(0x46CD, rnd.choice([0, 1]))
+    m.sw(0x46D6, rnd.choice([0, 1]))
     if rnd.random() < 0.3:                                  # (inside an area : a real one, its places free)
         a = fields.FIELDS + 20 * rnd.randrange(7)
         m.sw(loop.ASTEROIDS, a)

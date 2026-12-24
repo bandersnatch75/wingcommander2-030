@@ -35,7 +35,8 @@ MASK = SOUND + CLOCK + DRAWN + HEAP + [(0xBD34, 0xBD44),    # (BD34 : the window
         (0xDD34, 0xDD38),                                   # (the far pointer of the block read last : the cockpit's picture)
         (0x909, 0x90B), (0xB172, 0xB1D4),                   # (the radar's dots and the lights drawn, erased by 0x39b67(0) : 0xab70)
         (0x46D3, 0x46D4), (0xB354, 0xB356)]                 # (the target screen drawn again, 0x2a020 : its ship, screen 1's last x)
-MASK += [(0x905, 0x909), (0xB238, 0xB2A0)]                  # (the navigation screen's distance drawn again, 0xa269 : the display's)
+MASK += [(0x905, 0x909), (0xB238, 0xB2A0), (0xB34E, 0xB356)]   # (the navigation screen's distance drawn again, 0xa269 ; the centre
+                                                            #  screen's text field, 0x8fe1(1, B446) of 0x2a020 : the display's)
 COCKPIT = [(0xB16, 0xB24)]                                  # (the window of a cockpit's view : from its file, 0x1018e)
 
 
@@ -251,6 +252,10 @@ def flight(o, nsteps, rnd, rep):
         if g and WHY:
             a = f.Mem(got, t.TABLES)
             print(label, "camera", a.vec(f.POS + 12 * CAM), m.vec(f.POS + 12 * CAM))
+        if g and os.environ.get("DUMP") and not Path(os.environ["DUMP"]).exists():     # (DUMP=file.npz : the first gap's states kept)
+            import numpy as np
+            np.savez(os.environ["DUMP"], before=np.frombuffer(s["before"], np.uint8), got=np.frombuffer(bytes(got), np.uint8),
+                     model=np.frombuffer(bytes(m.d), np.uint8), args=np.array(s["args"]))
     hooks = [mu.hook_add(UC_HOOK_CODE, begin("view", 2), None, o.lin(0x48451), o.lin(0x48451)),
              mu.hook_add(UC_HOOK_CODE, begin("camera", 0), None, o.lin(0x47A0E), o.lin(0x47A0E))]
     if MISSILES:                                            # (a missile chosen : W)

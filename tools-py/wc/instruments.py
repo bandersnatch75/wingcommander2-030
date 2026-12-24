@@ -243,8 +243,11 @@ def screens(m):
     changed = shown(m, 1)
     if slot(m) == 0:
         radio.switch(m, 1, 1, m.b(0x8A87) & 0xFF, 0x17, 0)
-    if slot(m) == TARGETS:                                  # (0x2a318, its end : what the target screen wipes)
-        target_screen(m)
+    if slot(m) == TARGETS:                                  # (the screen just changed : 0x2a020, drawn whole ; else 0x2a318, its end :
+        if changed:                                         #  what the target screen wipes)
+            target_first(m)
+        else:
+            target_screen(m)
     elif slot(m) == radio.FACE_MODE:                        # (0xd068 : the talking pilot's face)
         radio.face(m)
     elif slot(m) == COMMS:                                  # (the VID-COM : drawn if the screen changed, else its options made again)
@@ -254,6 +257,21 @@ def screens(m):
         else:
             vidcom.refresh(m)
     radio.field_of(m, 1)                                    # (the message of the centre screen)
+
+
+def target_first(m):
+    """0x2a020, what changes the state (its texts, the field they end in, 46D3 : the display, draw_target) : a target gone (type
+    below 12, state 9 ; 4696 : the wingman's, 468B) : none, 4696 = 0. (Not shown, 70A8 / 70D0 : kept.) The lock's words untouched."""
+    t = m.b(TARGET)
+    if t != -1 and m.w(0x70A8 + 2 * t) == 1:
+        k = m.w(0x70D0 + 2 * t)
+        if k >= 0x28 or (k >= 0x14 and m.w(0xA8C + 2 * k) == 1):
+            t = -1
+    if m.w(0x4696):
+        t = m.w(0x468B)
+    if t != -1 and (m.w(TYPE + 2 * t) < 12 or m.w(STATE + 2 * t) == 9):
+        m.sb(TARGET, 0xFF)
+        m.sw(0x4696, 0)
 
 
 def target_screen(m):

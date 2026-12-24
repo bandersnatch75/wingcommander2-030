@@ -444,35 +444,61 @@ in_screens:
 	bsr	in_shown		; (d2 : changed)
 	moveq	#1,d0
 	bsr	in_noise
-	bsr	in_slot			; (0x2a318, its end : what the target screen wipes)
+	bsr	in_slot			; (the target screen : just changed, 0x2a020 ; else 0x2a318, its end : what it wipes)
 	cmp.w	#TARGETS,d0
 	beq.s	.ts
 	cmp.w	#VC_COMMS,d0
 	beq.s	.vc
 	cmp.w	#RD_FACE_MODE,d0
-	bne.s	.go
+	bne	.go
 	bsr	rd_face			; (0xd068 : the talking pilot's face)
-	bra.s	.go
+	bra	.go
 .vc:	tst.w	d2			; (the VID-COM : drawn if the screen changed, else its options made again)
 	beq.s	.vr
 	bsr	vc_draw
-	bra.s	.go
+	bra	.go
 .vr:	bsr	vc_refresh
-	bra.s	.go
-.ts:
+	bra	.go
+.ts:	tst.w	d2			; (0x2a020, what changes the state : a target gone, type below 12 or state 9 (4696 : the
+	beq.s	.ts2			;  wingman's, 468B) : none, 4696 = 0 ; not shown, 70A8 / 70D0 : kept ; its texts : the display)
 	move.b	I_TARGET(a5),d1
 	ext.w	d1
-	bmi.s	.go
+	bmi.s	.f2
+	cmp.w	#1,$70a8(a5,d1.w*2)
+	bne.s	.f2
+	move.w	$70d0(a5,d1.w*2),d0
+	cmp.w	#$28,d0
+	bge.s	.f1
+	cmp.w	#$14,d0
+	blt.s	.f2
+	cmp.w	#1,$a8c(a5,d0.w*2)
+	bne.s	.f2
+.f1:	moveq	#-1,d1
+.f2:	tst.w	$4696(a5)
+	beq.s	.f3
+	move.w	$468b(a5),d1
+.f3:	tst.w	d1
+	bmi	.go
+	cmp.w	#12,O_TYPE(a5,d1.w*2)
+	blt.s	.f4
+	cmp.w	#9,O_STATE(a5,d1.w*2)
+	bne	.go
+.f4:	st	I_TARGET(a5)
+	clr.w	$4696(a5)
+	bra	.go
+.ts2:	move.b	I_TARGET(a5),d1
+	ext.w	d1
+	bmi	.go
 	cmp.w	#12,O_TYPE(a5,d1.w*2)
 	bge.s	.t
 	st	I_TARGET(a5)
-	bra.s	.go
+	bra	.go
 .t:	tst.w	G_LOCK(a5)
 	bne.s	.t1
 	cmp.w	#1,G_LOCKED_NOW(a5)
-	bne.s	.go
+	bne	.go
 	clr.w	G_LOCKED_NOW(a5)
-	bra.s	.go
+	bra	.go
 .t1:	clr.w	G_ENDED(a5)
 .go:	moveq	#1,d0			; the message of the centre screen
 	bra	rd_field_of

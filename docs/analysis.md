@@ -956,6 +956,12 @@ scripts/loop68_test.sh` (0 gap).
   756 + B20 : line 14 of the whole screen in view 15, 38 in the band of views 5, 7, 8) ; a view's change ends it (0x39b67 -> the talk's
   end). Not in views 1 to 3 (render_test.sh : 0 pixel with their text given) nor 13. `rd_prepare` (radio_draw.i) ; `render_test.sh` gives
   those views the text 894 (the front view : 898, the text drawn while its band is kept, 918).
-- Seen while checking, not from these keys : `STATE=lock test_views.py` flight, back to view 0 in the fifth series' ship : the model's
-  cockpit screens (`instruments.screens`) draw the target screen (46CD cleared) where the original writes the centre screen's message
-  (B34E) and keeps 46CD : the same without F8 (`NO_F8=1`) ; to look at.
+- **The target screen just changed** (0xd428) : screen 1 in another mode than the one drawn (0x9a00(1) : cleared) and now the targets'
+  (3) : 0x2a020, drawn whole, not 0x2a318 : the lock's words untouched (46CD, the lock just ended, kept : 0x2a318 alone clears it when
+  it draws the lock's outline). 0x2a020's state : a target not shown (70A8 = 1 and 70D0 >= 28h, or >= 14h with A8C[70D0] = 1 : kept) ;
+  4696 : the wingman's target (468B) ; gone (type below 12, state 9) : TARGET = FFh, 4696 = 0 ; 46D3, its texts and the field they end
+  in (0x8fe1(1, B446) : B34E) : the display. Seen as returning to view 0 in the fifth series' ship (`STATE=lock test_views.py`, 7 gaps on
+  46CD) ; `instruments.target_first`, `in_screens` (instr.i) ; `test_loop68`'s instruments cases make that screen changed, 4696, 70A8 /
+  70D0, the lock's words (0 gap).
+- Already there, not from the views (2026-12-24) : `ONLY=launch scripts/loop68_test.sh` : 2 gaps of 30 (case 3 : the place of the fighter
+  launched), the same with LOOPT built from before the views ; to look at.
