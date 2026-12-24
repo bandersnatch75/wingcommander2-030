@@ -35,6 +35,7 @@ G = ROOT / "orig/gog/GAMEDAT"
 start_state.use(os.environ.get("STATE", "start"))
 COMMS = os.environ.get("COMMS")
 LOCKS = start_state.FILE.stem == "lock"
+OUTSIDE = os.environ.get("OUTSIDE")                      # (OUTSIDE=1 : F5, F6, F7, F9 instead of F2-F4 : the views from outside, views.py)
 JUMPS = start_state.FILE.stem == "jump"                 # (STATE=jump : the player in a Broadsword presses J : the view from outside, 13)
 SIGHT = (lock.SYMBOL_X, lock.SYMBOL_Y, lock.LEAD_X, lock.LEAD_Y, lock.ALIGNED)     # (wiped at the end of the step)
 EDGE = [(8, 0)] if LOCKS else [(143, 311)] if JUMPS else [(8, 0), (16, 319), (75, 319), (23, 319)]  # one pixel of the cockpits at the edge of the windows (y, x), black in the original
@@ -117,11 +118,11 @@ def case(steps, every, seed, damage):
                     d[a:a + 2] = sight[0].d[a:a + 2]
             d[0xFF00:0xFF5A] = bytes(90)                        # (the PC's stack there : no text)
             d[0xB8:0xBA] = flash[0]
-            if int.from_bytes(d[0x9389:0x938B], "little") in (0, 1, 2, 3, 13):
+            if int.from_bytes(d[0x9389:0x938B], "little") in (0, 1, 2, 3, 5, 8, 13, 15):
                 off, seg = struct.unpack_from("<HH", d, 0x898)      # (the message line's text drawn last (898, while its band
                 shown = struct.unpack_from("<H", d, 0x918)[0]        #  is saved : 918) : at FF00)
                 text = bytes(b.mu.mem_read(seg * 16 + off, 120)).split(b"\0")[0] if shown and off | seg else b""
-                if int.from_bytes(d[0x9389:0x938B], "little") == 13:   # (the line : the front view only)
+                if int.from_bytes(d[0x9389:0x938B], "little") in (5, 8, 13, 15):   # (the line : the front view only)
                     text = b""
                 d[0xFF00:0xFF5A] = text[:89].ljust(90, b"\0")
                 lines[0] += bool(text)
@@ -181,7 +182,8 @@ def case(steps, every, seed, damage):
         if damage == 3 and b.ticks % 19 == 0:
             b.press(rnd.choice(["space", "space", "enter"]), rnd.randint(4, 40))
         if b.ticks % 170 == 0 and not quiet:
-            b.press(rnd.choice(["f1", "f1", "f2", "f3", "f4"]) if not LOCKS or b.ticks % 1700 == 0 else "f1", 12)
+            keys = ["f1", "f5", "f6", "f7", "f9"] if OUTSIDE else ["f1", "f1", "f2", "f3", "f4"]
+            b.press(rnd.choice(keys) if not LOCKS or b.ticks % 1700 == 0 else "f1", 12)
         if b.ticks % 60 == 40 and not quiet and not (COMMS and b.dgroup()[0x46A6 + 8 + 2 * b.dgroup()[0x46BF]] == 4):
             d = b.dgroup()
             b.press(rnd.choice(["t", "t", "l"] + (["n"] if d[0x46AE + 2 * d[0x46BF]] != 5 else [])), 14)
@@ -224,7 +226,7 @@ def compare():
     for w in windows:
         for at in EDGE:
             w[at] = False
-    windows += [np.zeros_like(cockpit)] * 9 + [np.ones_like(cockpit)]  # (13, from outside : the whole screen, its black bands too)
+    windows += [np.ones_like(cockpit)] * 12             # (4 to 15, from outside : the whole screen, its black bands too)
     worst, total, drawn, bad = (0, 0), 0, 0, 0
     panel = 0
     import hand                                             # (the pilot's hand : the original runs without EMS here, its model drawn
@@ -252,7 +254,8 @@ def compare():
         if gap.any():
             ys, xs = np.where(gap)
             print(f"  image {k} (view {v}) : {gap.sum()} pixel(s) different, x {xs.min()}-{xs.max()}, y {ys.min()}-{ys.max()}")
-    print(f"{len(screens)} images, views {np.bincount(views, minlength=4)[[0, 1, 2, 3] + ([13] if max(views) >= 13 else [])].tolist()} : {total} pixels of the windows, {drawn} "
+    counts = np.bincount(views, minlength=16)
+    print(f"{len(screens)} images, views {counts[:4].tolist() + [f'{v}: {counts[v]}' for v in range(4, 16) if counts[v]]} : {total} pixels of the windows, {drawn} "
           f"not empty space : {bad} different ; {panel} of the front cockpit ; {(z['flames'] > 0).sum()} images with "
           f"engine flames ({z['flames'].sum()})")
     from PIL import Image

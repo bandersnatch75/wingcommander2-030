@@ -350,7 +350,7 @@ input_step:
 	bra.s	.ev
 .f:	rts
 
-; Keys of the step (0x6658) : stick, views F1-F4, + and -, Backspace (stop), Tab and keypad * (afterburner) ;
+; Keys of the step (0x6658) : stick, views F1-F4 (F5-F9 : views.i), + and -, Backspace (stop), Tab and keypad * (afterburner) ;
 ; loop_alt : Alt or Control held.
 keys_step:
 	move.b	#1,$a319(a5)
@@ -376,7 +376,7 @@ keys_step:
 	cmp.b	#$3b,d0
 	blo.s	.nv
 	cmp.b	#$3e,d0
-	bhi	.f
+	bhi	.out
 	clr.w	CURSOR_USED(a5)
 	and.w	#$7f,d0
 	move.b	.views-$3b(pc,d0.w),d0
@@ -410,6 +410,17 @@ keys_step:
 	cmp.b	#$12,d0			; Ctrl+E : the ejection (eject.i)
 	beq	ej_key
 .r:	rts
+.out:	cmp.b	#$41,d0			; F5, F6, F7, F9 : the views from outside (views.i ; d1 : F9 once)
+	bls.s	.o1
+	cmp.b	#$43,d0
+	bne	.f
+.o1:	moveq	#0,d1
+	tst.w	d7
+	bne.s	.o2
+	cmp.b	KEY+1(a5),d0
+	beq.s	.o2
+	moveq	#1,d1
+.o2:	bra	v_key
 .views:	dc.b	0,2,1,3
 .plus:	moveq	#1,d0
 	bra.s	.thr
@@ -510,20 +521,25 @@ energy:
 .d:	move.w	d0,O_ENERGY(a5,d4.w*2)
 .f:	rts
 
-; Camera (0x47a0e, views from the cockpit ; 13 : the jump's ; 5 and 10 : the death's, death.i) : axes, speed, position of object 67.
-; Destroys d0, d1, a0-a2 (view 5 : d0-d7, a0-a4).
+; Camera (0x47a0e, views from the cockpit ; 13 : the jump's ; 5 : chasing 43C7 (F5, F9 ; the death's, death.i) ; 10 : the death's ;
+; 8 : the target, 15 : the wing (F7, F6 : views.i)) : axes, speed, position of object 67. Destroys d0, d1, a0-a2 (views 5, 8, 15 :
+; d0-d7, a0-a4).
 camera:
 	tst.w	$7d50(a5)
 	bne	.f
 	move.w	G_VIEW(a5),d0
-	beq.s	.front
+	beq	.front
 	cmp.w	#13,d0
 	beq	j_camera		; (the jump's, jumps.i)
-	ifd	DEATH
 	cmp.w	#5,d0
 	beq	.chase
-	endc
-	lea	O_RIGHT+12*CAM(a5),a1
+	cmp.w	#8,d0
+	beq	v_at_target		; (8 : at the target, views.i)
+	cmp.w	#15,d0
+	bne.s	.nw
+	moveq	#0,d0			; (15 : the wing, 0x2b6c0(0))
+	bra	v_wing
+.nw:	lea	O_RIGHT+12*CAM(a5),a1
 	cmp.w	#3,d0
 	beq.s	.rear
 	cmp.w	#10,d0			; (the death's : behind the player, as 3)
@@ -565,19 +581,30 @@ camera:
 	lea	O_POS+12*CAM(a5),a1
 	bsr	copy_vec
 .f:	rts
-	ifd	DEATH
 .chase:	movem.l	d2-d7/a3-a4,-(sp)
 	bsr	de_chase
 	movem.l	(sp)+,d2-d7/a3-a4
 	rts
-	endc
 
-; d0.b = view (0x48451, views from the cockpit) : nothing if it is already this one.
+; d0.b = view (0x48451(view, 0)) ; change_seen : d1.w = the object the views from outside look at (43C7 ; its radius the nearest
+; distance, 10 at least ; -1 : 10). Nothing in the first 8 images of a flight (0x8ded) ; nothing if it is already this one (5 again :
+; the slow camera on or off, 938B). Views 0-3 (the cockpit's), 5 (chasing 43C7), 8 (beside the player at his target), 10 (the death's),
+; 13 (the jump's), 15 (the wing : views.i).
 change_view:
+	moveq	#0,d1
+change_seen:
 	ext.w	d0
+	cmp.w	#8,$8f1(a5)
+	blt	.f
 	cmp.w	G_VIEW(a5),d0
-	beq	.f
-	cmp.w	#3,d0			; (its cockpit's picture there already : 0x39b67 not called)
+	bne.s	.d
+	cmp.w	#5,d0
+	bne	.f
+	moveq	#1,d0
+	sub.w	$938b(a5),d0
+	move.w	d0,$938b(a5)
+	rts
+.d:	cmp.w	#3,d0			; (its cockpit's picture there already : 0x39b67 not called)
 	bgt.s	.c
 	cmp.b	$b24(a5),d0
 	bne.s	.c
@@ -587,32 +614,40 @@ change_view:
 	rts
 .c:	cmp.w	#1,$90c7(a5)
 	bne.s	.t
-	move.w	d0,-(sp)
+	movem.w	d0-d1,-(sp)
 	bsr	j_turret_off
-	move.w	(sp)+,d0
-.t:	clr.b	$43c7(a5)
+	movem.w	(sp)+,d0-d1
+.t:	move.b	d1,$43c7(a5)
 	clr.w	$074a(a5)
 	tst.w	d0
 	bne.s	.a
 	clr.w	$9123(a5)
 	lea	G_LIGHTS(a5),a0		; lights of the hits, flash : out (0x39af0)
-	moveq	#6+1-1,d1
+	moveq	#6+1-1,d2
 .z:	lea	$89a4(a5),a1
-	cmp.w	#1-1,d1
+	cmp.w	#1-1,d2
 	bne.s	.z1
 	lea	G_FLASH(a5),a0
 .z1:	move.l	(a1)+,(a0)+
 	move.w	(a1),(a0)+
-	dbra	d1,.z
+	dbra	d2,.z
 	move.w	#8,G_FLASH+4(a5)
 .a:	move.w	d0,G_VIEW(a5)
-	move.w	O_RADIUS(a5),d1
-	cmp.w	#10,d1
+	moveq	#10,d2			; (0x757f(10, its radius))
+	cmp.w	#-1,d1
+	beq.s	.b
+	move.w	O_RADIUS(a5,d1.w*2),d2
+	cmp.w	#10,d2
 	bge.s	.b
-	moveq	#10,d1
-.b:	move.w	d1,G_NEAR(a5)
+	moveq	#10,d2
+.b:	move.w	d2,G_NEAR(a5)
 	move.w	d0,-(sp)
-	cmp.w	#3,d0
+	cmp.w	#15,d0			; (15 : 0x2b6c0(1), its own cockpit's picture)
+	bne.s	.n15
+	moveq	#1,d0
+	bsr	v_wing
+	bra.s	.cam
+.n15:	cmp.w	#3,d0
 	ble.s	.k
 	moveq	#6,d1			; (10, the death's : 6, no cockpit, the whole screen's window, B24 = 5)
 	cmp.w	#10,d0
@@ -620,13 +655,17 @@ change_view:
 	moveq	#4,d1
 .k6:	move.w	d1,d0
 .k:	bsr	cockpit
-	ifd	DEATH
-	cmp.w	#5,(sp)			; (5, the death's : the camera behind the player first, 0x48770)
-	bne.s	.cam
+	cmp.w	#5,(sp)			; (5 : the camera behind the object looked at first, 0x48770)
+	bne.s	.n5
 	bsr	de_chase_start
-.cam:
-	endc
-	addq.l	#2,sp
+.n5:	cmp.w	#8,(sp)			; (8 : the player's axes, still, 0x48890)
+	bne.s	.cam
+	moveq	#0,d0
+	moveq	#CAM,d1
+	bsr	copy_frame
+	lea	O_SPEED+12*CAM(a5),a0
+	bsr	v_zero
+.cam:	addq.l	#2,sp
 	bsr	camera
 	bra	scenery_start
 .f:	rts
@@ -643,7 +682,33 @@ cockpit:
 	cmp.w	#6,d0			; (6 : 0x1018d(5))
 	bne.s	.b
 	move.b	#5,$b24(a5)
-.b:	tst.w	d0
+.b:	cmp.w	#4,d0			; (0x1018e : the window of the views from outside from 0B25 (320 x 128 at line 24) or 0B35 (the
+	blo.s	.w			;  whole screen), the PC's words ; the cockpit's : loop_cockpit, from P_VIEWS)
+	lea	$b25(a5),a0
+	beq.s	.w4
+	lea	$b35(a5),a0
+.w4:	move.w	(a0)+,d1
+	ror.w	#8,d1
+	move.w	d1,G_WIDTH(a5)
+	lsr.w	#1,d1
+	move.w	d1,G_WIDTH+4(a5)
+	move.w	(a0)+,d1
+	ror.w	#8,d1
+	move.w	d1,G_WIDTH+2(a5)
+	lsr.w	#1,d1
+	move.w	d1,G_WIDTH+6(a5)
+	move.w	(a0)+,d1
+	ror.w	#8,d1
+	move.w	d1,G_WIDTH+8(a5)
+	move.w	(a0)+,d1
+	ror.w	#8,d1
+	move.w	d1,G_WIDTH+10(a5)
+	lea	-8(a0),a0
+	move.l	a0,d1			; (B22 : the table's address, the PC's order)
+	sub.l	a5,d1
+	ror.w	#8,d1
+	move.w	d1,G_WIDTH+12(a5)
+.w:	tst.w	d0
 	bne	loop_cockpit
 	clr.w	RD_SHOWN(a5)		; (the front cockpit : its screens drawn again, 0x9a31(0), 0x9a31(1), 0xd428)
 	clr.w	RD_SHOWN+2(a5)

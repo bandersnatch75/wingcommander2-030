@@ -5,7 +5,8 @@
 ; tools-py/make_fly.py) : never distributed.
 ; Keys : arrows (stick), "," "." or Insert Delete (roll), Shift (full stick), + - (speed), Backspace (stop), Tab (afterburner),
 ; Space (guns), Return (missile), G (next gun), W (next missile ; both on the weapons screen of the cockpit),
-; F1 front, F2 left, F3 right, F4 rear, T (target screen, then next target), L (target kept), N (navigation screen, then next
+; F1 front, F2 left, F3 right, F4 rear, F5 chase (again : slow), F6 the wing, F7 the target, F9 the next ship (views.i),
+; T (target screen, then next target), L (target kept), N (navigation screen, then next
 ; point), P (pause : "GAME PAUSED", a key goes on ; Ctrl+P : no box), Esc (desktop) ; joystick or joypad : stick, button (A) : guns, B : missile.
 ; -DCAMP_CHILD : a mission of the campaign (flycamp.i, tools-py/make_missions.py) : Esc : left, F10 : as if carried out.
 ; Logic : 15 steps/s (the original's : 4 ticks of 60 Hz), timed by clock50 ; each step computes what the drawing reads
@@ -86,6 +87,7 @@ FLIGHT_SOUNDS	equ	1
 	include	"vidcom.i"
 	include	"jumps.i"
 	include	"autopilot.i"
+	include	"views.i"
 	include	"death.i"
 	include	"eject.i"
 	include	"mission.i"
@@ -651,11 +653,8 @@ copy_state:
 ; Cockpit asked by change_view : draw_image compares the view of each screen ; the window of the view (0x1018d : B16 to B20,
 ; width, height, half of each, left, top : the projection's width) from P_VIEWS. Destroys d0, a0, a1.
 loop_cockpit:
-	move.w	G_VIEW(a5),d0
-	cmp.w	#4,d0
-	blo.s	.v
-	moveq	#4,d0
-.v:	mulu.w	#VW_SIZE,d0
+	bsr.s	view_record
+	mulu.w	#VW_SIZE,d0
 	move.l	pp_tab+P_VIEWS,a0
 	lea	VW_ORIG(a0),a0
 	add.l	d0,a0
@@ -664,6 +663,21 @@ loop_cockpit:
 	move.l	(a0)+,(a1)+
 	move.l	(a0),(a1)
 	rts
+
+; -> d0.w = the record of P_VIEWS of the view : 0-3 the cockpit's, 4 from outside (320 x 128 at line 24), 5 the wing's (view 15 with the
+; cockpit's picture 6 : the whole screen, 0x1018d(5)).
+view_record:
+	move.w	G_VIEW(a5),d0
+	cmp.w	#4,d0
+	blo.s	.r
+	cmp.w	#15,d0
+	bne.s	.4
+	cmp.b	#5,$b24(a5)		; (the wing's : its cockpit's picture, 0x2b6c0 : 6 with enough memory, else 4)
+	bne.s	.4
+	moveq	#5,d0
+	rts
+.4:	moveq	#4,d0
+.r:	rts
 
 ; Keys held (ST codes), joystick, joypad -> loop_held (PC codes), the original's shifts.
 read_keys:
@@ -1113,10 +1127,9 @@ draw_image:
 	move.l	a0,scl_target
 	move.l	a1,slot
 	move.w	G_VIEW(a5),d0
-	cmp.w	#4,d0			; (from outside, the jump's : 13 -> the view 4 of P_VIEWS : the window of the original's
-	blo.s	.vw			;  mode 4, 0x1018d : 320 x 128 at line 24, black around it)
-	moveq	#4,d0
-.vw:	move.w	d0,d1
+	bsr	view_record		; (from outside : 4, the window of the original's mode 4, 0x1018d : 320 x 128 at line 24, black
+					;  around it ; 15, the wing's : 5, the whole screen)
+	move.w	d0,d1
 	mulu.w	#VW_SIZE,d1
 	move.l	pp_tab+P_VIEWS,a4
 	add.l	d1,a4

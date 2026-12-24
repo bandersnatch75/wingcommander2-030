@@ -62,10 +62,15 @@ test_weapons.FUNCTIONS.update({
     "eject, end of life": test_eject.FUNCTIONS["timers, ejected"],
     "eject, key E": (0, lambda m, r: (test_eject.keys(m, r), [])[1], lambda m, a: eject.key(m))})
 EJ_OPS = {"eject, wingman": JP_FIRST + 8, "eject, pod": JP_FIRST + 9, "eject, key E": JP_FIRST + 10}
+VW_FIRST = 501                                              # operations of src/views.i : ops_vw of loop_t.s
+import test_views                                           # noqa : E402 (the views from outside)
+import views                                                # noqa : E402
+test_weapons.FUNCTIONS.update(test_views.LOOP68)
+VW_OPS = {"views, change": VW_FIRST, "views, next": VW_FIRST + 1, "views, key": VW_FIRST + 2}
 OPS = dict({k: 1 + n for n, k in enumerate(NAMES)}, **{k: AI_FIRST + n - 1 for k, n in AI_NAMES.items()},
            **{k: MS_FIRST + n for k, n in MS_NAMES.items()}, **{k: VC_FIRST + n for k, n in VC_NAMES.items()},
-           **{k: JP_FIRST + n for k, n in JP_NAMES.items()}, **EJ_OPS)
-OPS.update({"eject, destroy": OPS["destroy"], "eject, end of life": OPS["timers"]})
+           **{k: JP_FIRST + n for k, n in JP_NAMES.items()}, **EJ_OPS, **VW_OPS)
+OPS.update({"eject, destroy": OPS["destroy"], "eject, end of life": OPS["timers"], "views, camera": OPS["camera"]})
 ONLY = os.environ.get("ONLY", "")                           # (functions whose name contains it ; "ai" : those of the AI)
 NAMES = [k for k in OPS if (k in AI_NAMES if ONLY == "ai" else ONLY in k)]
 # registers of the functions of src/weapons.i, from the arguments of test_weapons.py : d0-d7, a0, a1
@@ -434,7 +439,7 @@ def script(steps, seed):
         shift = max(0, shift - 1) or (20 if rnd.random() < 0.01 else 0)
         if rnd.random() < 0.15 and len(held) < 4:
             held[rnd.choice(list(KEYS.values()) + [0x31, 0x14, 0x14, 0x26, 0x39, 0x39, 0x39, 0x39, 0x1C, 0x1C, 0x22, 0x11]
-                            + VC_KEYS)] = rnd.randint(1, 15)
+                            + VC_KEYS + [0x3F, 0x40, 0x41, 0x43])] = rnd.randint(1, 15)     # (F5, F6, F7, F9 : views.py)
         out.append((0x60 if shift else 0, sorted(held)))
     return out
 

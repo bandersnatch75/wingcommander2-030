@@ -198,7 +198,7 @@ VIEWS = {0x3B: 0, 0x3C: 2, 0x3D: 1, 0x3E: 3}       # F1 front, F2 left, F3 right
 
 def keys(m, ev, alt=False, ctrl=False):
     """0x6658, the keys that fly and shoot : stick, views F1-F4, + and -, Backspace (stop), Tab and keypad * (afterburner),
-    Space (guns), Return (missile), G and W (next gun, next missile), Ctrl+E (ejection : eject.py). The others (targets, radio, screens of the cockpit,
+    Space (guns), Return (missile), G and W (next gun, next missile), Ctrl+E (ejection : eject.py), F5 F6 F7 F9 (views.py). The others (targets, radio, screens of the cockpit,
     pause) : left out."""
     m.sb(0xA319, 1)
     m.sb(0xA318, 1)
@@ -224,6 +224,9 @@ def keys(m, ev, alt=False, ctrl=False):
     elif k == 0x12 and new:                             # (0x675b : Ctrl+E, the ejection)
         import eject
         eject.key(m)
+    elif k in (0x3F, 0x40, 0x41, 0x43):                 # (F5, F6, F7, F9 : the views from outside, views.py)
+        import views
+        views.key(m, k, new)
 
 
 # --- one step -----------------------------------------------------------------------------------------
@@ -260,7 +263,8 @@ def energy(m, i):
 
 def camera(m):
     """0x47a0e, the views from the cockpit : 0 front, 1 right, 2 left, 3 rear : axes, speed and position of object 67.
-    (Views from outside : 13 the jump's, 5 and 10 the death's ; the others left out.)"""
+    (Views from outside : 13 the jump's, 5 chasing an object (F5, F9 ; the death's), 10 the death's, 8 the target (F7), 15 the wing (F6) ;
+    the others left out : views.py.)"""
     if m.w(0x7D50):
         return
     k, view = 12 * CAM, m.w(VIEW)
@@ -272,6 +276,14 @@ def camera(m):
     if view == 5:                                           # (0x47a32 : chasing the player, the death's)
         import death
         death.chase(m)
+        return
+    if view == 8:                                           # (0x47f2e : beside the player, at his target ; none : the front view)
+        import views
+        views.at_target(m)
+        return
+    if view == 15:                                          # (0x47f22 : the wing, 0x2b6c0(0))
+        import views
+        views.wing(m, False)
         return
     if view == 10:                                          # (0x48214 : behind the player, the death's)
         view = 3
@@ -419,6 +431,13 @@ def cockpit(m, n):
         radio.talk_end(m)
     asked.append(("cockpit", n))
     m.sb(0xB24, 5 if n == 6 else n)                         # (6 : none, the whole screen's window, 0x1018d(5))
+    if n in (4, 6):                                         # (0x1018e : the window of the views from outside, from 0B25 (320 x 128 at
+        at = 0xB25 if n == 4 else 0xB35                     #  line 24) or 0B35 (the whole screen) ; the cockpit's : from its file)
+        for k, a in enumerate((0xB16, 0xB18, 0xB1E, 0xB20)):
+            m.sw(a, m.w(at + 2 * k))
+        m.sw(0xB1A, (m.w(at) & 0xFFFF) >> 1)
+        m.sw(0xB1C, (m.w(at + 2) & 0xFFFF) >> 1)
+        m.sw(0xB22, at)
     if n == 0:                                            # (the front cockpit : its screens drawn again, 0x9a31(0), 0x9a31(1),
         import instruments                                #  0xd428)
         m.sw(0x46C1, 0)
@@ -426,10 +445,15 @@ def cockpit(m, n):
         instruments.screens(m)
 
 
-def change_view(m, view):
-    """0x48451(view, 0), for the views of the cockpit : nothing if it is already this one ; nearest distance = radius of the
-    player. (Image of the cockpit : asked of the display.)"""
+def change_view(m, view, seen=0):
+    """0x48451(view, seen) : nothing if it is already this one (view 5 again : the slow camera on or off, 938B) ; the object the
+    views from outside look at (43C7) ; nearest distance = its radius, 10 at least (seen -1 : 10). (Image of the cockpit : asked of
+    the display.) Views 0-3 (the cockpit's), 5 (chasing 43C7), 8 (beside the player at his target), 10 (the death's), 15 (the wing)."""
+    if m16(m.w(0x8F1)) < 8:                                 # (0x8ded : nothing in the first 8 images of a flight)
+        return
     if m.w(VIEW) == view:
+        if view == 5:
+            m.sw(0x938B, m16(1 - m.w(0x938B)))
         return
     if view <= 3 and m.b(0xB24) == view:                  # (its cockpit's picture already there : 0x39b67 not called)
         if m.w(VIEW) == -1:
@@ -438,7 +462,7 @@ def change_view(m, view):
     if m.w(0x90C7) == 1:
         import jumps
         jumps.turret_off(m)
-    m.sb(0x43C7, 0)
+    m.sb(0x43C7, seen)
     m.sw(0x74A, 0)
     if view == 0:
         m.sw(0x9123, 0)
@@ -446,11 +470,18 @@ def change_view(m, view):
             m.d[a:a + 6] = m.d[0x89A4:0x89AA]
         m.sw(0xB422, 8)
     m.sw(VIEW, view)
-    m.sw(NEAR, max(m.w(RADIUS), 10))
-    cockpit(m, view if view <= 3 else 6 if view == 10 else 4)
+    m.sw(NEAR, 10 if seen == -1 else max(m.w(RADIUS + 2 * seen), 10))
+    if view == 15:                                          # (0x2b6c0(1) : its cockpit's picture, the camera still)
+        import views
+        views.wing(m, True)
+    else:
+        cockpit(m, view if view <= 3 else 6 if view == 10 else 4)
     if view == 5:                                           # (0x48770)
         import death
         death.chase_start(m)
+    if view == 8:                                           # (0x48890)
+        copy_frame(m, 0, CAM)
+        m.svec(SPEED + 12 * CAM, [0, 0, 0])
     camera(m)
     scenery_start(m)
 

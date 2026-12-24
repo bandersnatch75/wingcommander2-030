@@ -905,7 +905,7 @@ scripts/loop68_test.sh` (0 gap).
 - Model `hand.py` ; `hand.py check [N]` : WC2.EXE with EMS, random stick, missions 1 (V00) and 032 (V01) : the box on the screen and
   `BE82` after each 0xcb3f, 0 gap (330 images, pictures 0-3, 5, 6, 9-11, 13-15 : the keyboard's stick never reaches 4, 7, 8, 12, 16 there).
 
-## The flight's other keys (0x6658, read 2026-12-24 ; the pause ported, the others not yet)
+## The flight's other keys (0x6658, read 2026-12-24 ; the pause and the views from outside ported, the others not yet)
 - No options screen in the flight (OPTIONS.V00 is the ready room's picture, 0x34ebc) : the PC's settings are keys, each with a message
   on the line (0x5227f) : Ctrl+S the sound effects (`070E`), Ctrl+M the music (`070C`), M the messages' speed (`7B74`, 1-5 : "MESSAGES SPEED
   IS NOW %d."), Ctrl + / - frames skipped (`00B4`, 0-4), Alt + / - the frame's duration (`00B6`, "%d/60th SEC FRAME DURATION."), Ctrl+V the
@@ -915,9 +915,29 @@ scripts/loop68_test.sh` (0 gap).
 - F5, F6 (0x48451), F7 (with a target), F9 (0x5afd : a wingman, 0x483ce(5, `43C7`)) : the views from outside ; F8 the missile camera
   (`46DA` : "MISSILE CAMERA ON" / "OFF") ; R the flight recorder (`BDA2`, never in the flight) ; D the damage screen (0xd632, 0xd694(0, 2)).
 - Checked in the bench (BENCH_EMS=1, mission 1) : P shows the box, Space goes on ; F5, F6, F7, F9 the views from outside ; V its message.
-  The port (FIGHT) : F5 changes nothing.
 - **The pause, ported** (2026-12-24 : `fl_pause` in fly.s, asked by `keys_step` in loop.i through `loop_pause` ; model `tools-py/wc/pause.py`,
   `pause.py check` : the box against the bench's screen, 0 pixel, the steps stopped, going on after Space) : the box drawn over the shown
   image, the image under it kept and put back ; a key down or a new mouse click ends it ; the clock taken again after it (no steps owed) ;
   P held : once (the original clears its keys' tables). Music and speech go on (interrupts), as the PC's. `scripts/pause_test.sh` : the
   Falcon's and the TT's box the original's colours (RGB565's rounding), the image still during it, moving after Space ; `CTRL=1` : no box.
+
+## The views from outside : F5, F6, F7, F9 (2026-12-24 ; `tools-py/wc/views.py`, `loop.change_view`, `loop.camera` ; 68030 `src/views.i`)
+- 0x6658 : F5 -> 0x48451(5, 0), F6 -> 0x48451(15, 0), F7 -> 0x48451(8, 0) if a target (6FF4), each step while held (a turret left first,
+  0x45600) ; F9, once : 0x5afd (43C7 = the next object of 0-9 after it whose type is 12 or more) then 0x483ce(5, 43C7) (view -1 first).
+- 0x48451(view, seen) : nothing in the first 8 images (0x8ded) ; the same view : nothing, but 5 : 938B (the slow camera) = 1 - 938B (F5
+  held : at each step) ; 43C7 = seen ; 6300 = max(10, radius of seen) (seen -1 : 10) ; 5 : 0x39b67(4), 0x48770 (1200 behind 43C7) ;
+  8 : 0x39b67(4), the player's axes, still ; 15 : 0x2b6c0(1) ; then the camera 0x47a0e and the scenery 0x48a2c.
+- The camera 0x47a0e : 5 : 0x47a32 (the death's chase, death.py) on 43C7 ; 8 (0x47f2e) : 300 right of the player, then 600 back from the
+  target, looking at it (normalised, 0xe836) ; no target : 0x48451(0, 0) ; 15 : 0x2b6c0(0).
+- 0x2b6c0(start) : start : 0x5a47 (the talk ends), 0x39b67(6 if 0x18514(0) >= 0x101D0 bytes free, else 4), the camera still. The ships of
+  0-9 (type >= 12) : n > 1 : the centre = the sum of POS / n (C division of each), the farthest's distance from it (at least 0x4B000) ;
+  beyond 0x1F4000 the player's instead ; n = 1 : the centre 400 right, top, front of the player (0xda64), 0x4B000. far = far / 8 x 9 +
+  0x2BC00. Object 69 at the centre, right and top = 7C5C (255, 255, 255), looking at the player (0xd9a5) ; + right x far / 4, + top x
+  150, + front x far ; the camera there, right and top 7C5C, looking at the centre (the player if the farthest is 10000 or more).
+- The window (0x1018e) : 0x39b67(4) -> 0B25's (320 x 128 at line 24), 0x39b67(6) -> B24 = 5, 0B35's (320 x 200 at 0, 0) ; the port :
+  P_VIEWS record 5 (the whole screen, no cockpit ; TL_ROWS 25), chosen for view 15 when B24 = 5 (`view_record`, fly.s).
+- Checked : `test_views.py [N [SEED [FUNCTION]]]` (random states : 0x48451, 0x47a0e, 0x5afd ; then the original flown with F5, F6, F7, F9,
+  F1, T : every 0x48451 and 0x47a0e : 0 gap ; masked : the display's own fields, window words of the cockpit views, the near heap) ;
+  `ONLY=views scripts/loop68_test.sh` (0 gap ; the flight of loop68_test.sh presses F5, F6, F7, F9 too) ; `OUTSIDE=1 scripts/render_test.sh`
+  (F5, F6, F7, F9 instead of F2-F4, those views compared on the whole screen) : 0 to 2 pixels in some images of view 5, the player's engine
+  flame seen from outside (the same in RENDT8).

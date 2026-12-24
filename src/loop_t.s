@@ -90,6 +90,10 @@ main:
 	blo.s	.o
 	lea	ops_jp(pc),a0
 	sub.w	#100,d1
+	cmp.w	#101,d1
+	blo.s	.o
+	lea	ops_vw(pc),a0
+	sub.w	#100,d1
 .o:	move.l	-4(a0,d1.w*4),a2
 	moveq	#0,d0
 	move.w	regs+16,d0
@@ -191,6 +195,7 @@ ops_ai:	dc.l	a_reaction,a_choose,a_choose_ordered,a_assess,a_formation,a_turrets
 ops_ms:	dc.l	ms_enter,ms_next_wave,ms_wave_over,ms_check_sector,ms_pending,fd_areas,fd_step	; 201
 ops_vc:	dc.l	vc_recipient,vc_message,vc_refresh,vc_open,vc_choose,vc_send,vc_objectives,vc_key,vc_landing	; 301
 ops_jp:	dc.l	j_out,j_in,j_arrive,w_timers,j_key,j_player,ap_key,de_death,ej_wingman,ej_pod,ej_key	; 401
+ops_vw:	dc.l	change_seen,v_next,v_key	; 501
 t_rd_system:			; d0 = system (mod 9), d1 = 0 : " HIT" (5 blinks), 1 : " FIXD" (8)
 	ext.l	d0
 	divu.w	#9,d0
@@ -233,6 +238,7 @@ FLIGHT_SOUNDS	equ	1
 	include	"vidcom.i"
 	include	"jumps.i"
 	include	"autopilot.i"
+	include	"views.i"
 	include	"death.i"
 	include	"eject.i"
 	include	"mission.i"

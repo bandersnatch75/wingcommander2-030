@@ -6,7 +6,8 @@
 #   FONT_TWO : pixels of the widest number of two digits ; INS_... : sets of the instruments (-1 : none)
 #   STATE : data segment at the start of the first flight (tools-py/wc/start_state.py), 68000 order
 #   PAL16 : 256 RGB565 words (the screen's, at the start of the flight) ; TRIG : |cos|, |sin| of SUPERTM.DRV (src/scale.i)
-#   VIEWS : per view (0 front, 1 right, 2 left, 3 rear, 4 outside : the jump's, 13), words : lines of the windows (last + 1), centre x,
+#   VIEWS : per view (0 front, 1 right, 2 left, 3 rear, 4 outside : 320 x 128 at line 24, 5 the whole screen : view 15), words : lines
+#     of the windows (last + 1), centre x,
 #     y on the screen, first line ; longs : cockpit
 #     (320 x 200 indexes), its tiles, its windows (src/tiles.i) ; words : the original's B16 to B20 (0x1018d : width, height, half
 #     of each, left, top), written by fly.s's loop_cockpit at each change of view
@@ -54,7 +55,7 @@ HEAD = 8 + 4 * len(PIECES)
 FIXED_SETS = ("scenery", "gauges", "cross", "flame", "outline", "arcs", "static", "hand")   # (hand : PILOTANM.VGA block 3, hand.py)
 VERSION = 3
 PROGRAMS = {"start": "fly", "fight": "flyf", "lock": "flyl", "jump": "flyj"}
-TL_ROWS = 20                                                # rows of 8 lines of the tiles (src/tiles.i) : the Broadsword's rear view's 153
+TL_ROWS = 25                                                # rows of 8 lines of the tiles (src/tiles.i) : the wing's view, 200 lines
 # Images that the original only has in memory when it finds EMS (GOG's DOSBox : it does) : great explosions, wrecks ; the pieces
 # that share the images of another class. (The bench has no EMS : start_state.py does not see them.)
 LARGE = {0x25: ("OBJECTS.VGA", 2), 0x26: ("OBJECTS.VGA", 3), 0x20: ("SHIP.V00", 4),
@@ -314,6 +315,9 @@ def cockpit_data(ship, windows, pal16, outside, piece, put):
     whole = piece(None, img.astype(np.uint8).tobytes())
     head, orig = view(w, h, x, y)
     views += head + longs(whole, tiles(img, y + h, pal16, piece), piece(None, windows_runs(img, y + h))) + orig
+    img = np.full((200, 320), -1)                           # (the wing's view, 5 : 0x1018d(5), the whole screen (0B35) ; no cockpit : the
+    head, orig = view(320, 200, 0, 0)                       #  outside view's picture, never read : all its tiles are windows)
+    views += head + longs(whole, tiles(img, 200, pal16, piece), piece(None, windows_runs(img, 200))) + orig
     at = [put("VIEWS", views)]
     b = cockpits[0][3]
     front, hits = image(b, collection(b)[0])[0].ravel(), b""

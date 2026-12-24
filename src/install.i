@@ -2528,11 +2528,11 @@ in_rgb:
 	rts
 
 ; the canvas (in_dimg, in_dmsk : 320 x 200), d6.w = the windows' height -> make_fly.tiles : the tiles of 16 x 8 pieces, then their table
-; (opaque, mixed : 20 longs each ; where : 20 x 20 longs) ; d0.l = the table's offset
+; (opaque, mixed : IN_TLROWS longs each ; where : IN_TLROWS x 20 longs) ; d0.l = the table's offset
 in_tiles:
 	movem.l	d1-d7/a0-a4,-(sp)
 	lea	in_tiletab,a0
-	move.w	#440-1,d0
+	move.w	#IN_TLROWS*22-1,d0
 .z:	clr.l	(a0)+
 	dbra	d0,.z
 	moveq	#0,d7			; r
@@ -2591,7 +2591,7 @@ in_tiles:
 	bsr	in_piece
 	addq.l	#1,d0
 	bra	.where
-.mixed:	or.l	d3,in_tiletab+80(d7.w*4)	; mixed : words count - 1 ; per run 640 y + 2 x, n, its colours
+.mixed:	or.l	d3,in_tiletab+4*IN_TLROWS(d7.w*4)	; mixed : words count - 1 ; per run 640 y + 2 x, n, its colours
 	addq.l	#2,a1
 	moveq	#-1,d3			; (count - 1)
 	moveq	#0,d1			; y
@@ -2646,7 +2646,7 @@ in_tiles:
 .where:	move.w	d7,d1
 	mulu.w	#20,d1
 	add.w	d4,d1
-	move.l	d0,in_tiletab+160(d1.w*4)
+	move.l	d0,in_tiletab+8*IN_TLROWS(d1.w*4)
 .next:	addq.w	#1,d4
 	cmp.w	#20,d4
 	blo	.c
@@ -2654,7 +2654,7 @@ in_tiles:
 	cmp.w	#IN_TLROWS,d7
 	blo	.r
 .done:	lea	in_tiletab,a0
-	move.l	#440*4,d0
+	move.l	#IN_TLROWS*22*4,d0
 	moveq	#-1,d1
 	bsr	in_piece
 	movem.l	(sp)+,d1-d7/a0-a4
@@ -2740,7 +2740,8 @@ in_view:
 	movem.l	(sp)+,d0-d5
 	rts
 
-; d7.w = nn (PCSHIP.Vnn, a cockpit) -> DATA\CPITnn.DAT : the views (blocks 0 to 3 in their windows, blocks 4 to 7 ; the outside view),
+; d7.w = nn (PCSHIP.Vnn, a cockpit) -> DATA\CPITnn.DAT : the views (blocks 0 to 3 in their windows, blocks 4 to 7 ; the outside view ;
+; the whole screen's),
 ; VIEWS, HITS (block 0's colours F9h to FEh : runs), the pilot burning (PILOTANM.VGA block 0's 8 pictures over block 3, PILOT) ; in_pos
 ; starts at in_base0 (FLIGHT.DAT's length) ; its COCKPITS entry in in_cptab. d0.l < 0 : an error, 0 : no such file.
 in_cpit:
@@ -2860,8 +2861,20 @@ in_cpit:
 	move.w	#$18+$80,d6
 	move.l	a4,a1
 	bsr	in_view
+	move.l	a1,a4
+	move.l	in_dmsk,a0		; the wing's view, 5 : the whole screen, no cockpit (its picture : the outside view's, d0, never read)
+	move.w	#IN_CANVAS/4-1,d1
+.wm:	clr.l	(a0)+
+	dbra	d1,.wm
+	move.w	#$140,d1
+	move.w	#200,d2
+	moveq	#0,d3
+	moveq	#0,d4
+	move.w	#200,d6
+	move.l	a4,a1
+	bsr	in_view
 	lea	in_views,a0		; VIEWS
-	move.l	#5*32,d0
+	move.l	#6*32,d0
 	moveq	#-1,d1
 	bsr	in_piece
 	move.l	d0,in_cpat
@@ -3880,9 +3893,9 @@ in_dw:		ds.w	1
 in_dh:		ds.w	1
 in_dga:		ds.w	1
 in_dha:		ds.w	1
-in_tiletab:	ds.l	440
+in_tiletab:	ds.l	IN_TLROWS*22
 in_cpwin:	ds.w	16
-in_views:	ds.b	5*32
+in_views:	ds.b	6*32
 in_cpat:	ds.l	12
 in_cpname:	ds.b	32
 in_cpfile:	ds.b	16
