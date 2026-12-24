@@ -382,7 +382,7 @@ op_pos:
 	move.l	snd_a5,d1
 	beq	.r
 	move.l	d1,a0
-	RW	MU_POS(a0),d0
+	move.w	MU_POS(a0),d0			; (the player's block : the 68030's order, not the PC's)
 	endc
 .r:	rts
 ; Z = 0 : the card plays the music (A52C 1 or 2)
