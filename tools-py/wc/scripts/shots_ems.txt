@@ -1,0 +1,33 @@
+# shots.txt for BENCH_EMS=1 (the music and speech as the GOG copy : the game followed with expanded memory) : mission1_ems.txt,
+# then the player shoots, launches, burns, the autopilot to the fight (tools-py/wc/sfx_voices.py)
+700 key esc
+800 key esc
+1700 click 160 137             # Start New Game
+2300 key esc                   # the introduction's scenes
+2500 key esc
+2700 key esc
+2900 key esc
+3100 key esc
+3300 key esc
+3460 key c                     # personnel database : [C]reate a new personnel file
++80 text chris
++4 key enter
++60 text blair
++4 key enter
++60 text maverick
++4 key enter
++180 click 158 100             # ready room : Fly mission
++150 until flight esc 150      # Stardate, the flight deck's scene (subtitled, not spoken), loading
++200                           # in flight
++200 key space 120
++200 key g 4
++30 key space 120
++150 key enter 8
++60 key tab 120
++200 key enter 8
++30 key w 4
++30 key t 4
++30 key l 4
++100 key a 6
++400 key space 200
++300 key space 300

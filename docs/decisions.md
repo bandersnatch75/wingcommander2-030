@@ -596,3 +596,22 @@ hardware-tests.md and decisions.md), against WC2 :
 - The 68030's share (Hatari's 68030 is close to the real one) : 12 % at 16 voices, 17.6 % at 24.
 - Not measured together yet (a program with both : the next step if this way is kept) ; the factor 2 to be checked by the kit's tests S
   on the real Falcon (SAMPB*.TXT).
+
+## 2026-12-24 : the effects' OPL2 channels in a fight (owner : "lance le comptage")
+- `tools-py/wc/sfx_voices.py [-s SCRIPT] [TICKS]` (~30 s) : the original in the bench with the AdLib and expanded memory (`shots_ems.txt` :
+  mission 1, the player shoots, launches, burns, then the autopilot to the first fight ; 3600 ticks more : 5550 ticks of flight, two fights) ;
+  the OPL's writes into `opl2.Light` (opl.a56's envelopes) ; each tick, each channel's owner (the driver's MIDI channel, from 0, then
+  the sequencer's A752 + channel + 1, taken while the key is on ; the drums' channels : the music) and whether it is busy :
+  env (key on or an envelope above the bottom), gain (an operator reaching the output with a gain > 0 : what the DSP could skip and
+  keep every bit), 48dB (that gain above GAIN[256]).
+- **Effects** (flight ticks) : key on at most 5 (99 % : 3, mean 0.5) ; busy by gain at most **8** (99 % : 7, mean 1.6 ; 0 for 48 %) ;
+  by 48dB at most 8 (99 % : 6, mean 1.3). Their release tails keep the channels long after the key : env 99 % 9. The busiest seconds
+  hold 5.5 to 6.4 channels on average for 5 s (ticks 141-145 s) : a peak the DSP must hold, not a moment.
+- **The music on the AdLib in flight** uses all 9 channels at times (99 % 9, mean 4.6) : with samples it leaves the OPL2.
+- **The OPL2 for the effects only, skipping a channel with no gain** (~34 cycles a busy channel, ~33 for the envelopes and the loop) :
+  8 busy 305 cycles (47 %), 7 : 271 (42 %), 6 (48dB) : 237 (36 %) ; capped at 4 effects' channels (the oldest tail stolen) : 169 (26 %).
+  What it leaves the sampler (553 - 20 - OPL2) : skip by gain, the worst : 228 = **8 voices** (10 fused) ; by 48dB at its 99 % : 296 = 10 (13
+  fused) ; **4 channels at most for the effects : 364 = 13 voices, 16 with the resample and mix fused**.
+- So skipping silent channels alone saves nothing at the worst moments of a fight : the effects' tails fill the OPL2. With samples, the
+  effects need a cap of their OPL2 channels (4 : their tails cut sooner than the original's) for 12-16 voices. One fight of mission 1,
+  one run : other missions (big ships, more enemies) may hold more.
