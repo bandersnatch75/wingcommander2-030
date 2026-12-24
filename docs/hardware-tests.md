@@ -160,6 +160,19 @@ or the chord and buzz slowed down, and a DSP share near 100 %).
 | S6 | The OPL2 and 16 voices | `OSAMB16.PRG` ; bring back `OSAMB16.TXT` | clean, or crackling : say which (the DSP's share tells the margin) | - |
 | S7 | Back to the desktop | after each | silence, the desktop's sound working | - |
 
+**The music with samples in the game (BETA)** (`BETA\` of the kit : `WC2.PRG`, `FLIGHT.PRG`, `FLIGHT8.PRG`, `FSCENE.PRG`, `DATA\SAMPLES.DAT` ;
+docs/decisions.md 2026-12-25) : copy them over a game installed from the release (keep its own programs aside first), start `WC2.PRG`,
+press 4 at the sound's choice (`4  DIGITAL INSTRUMENTS (BETA)`). The music is the Roland's, played by 13 sampled voices on the DSP ; the
+effects on the OPL2 (4 channels at most). Hatari : the 68030's part ~4 % in a fight ; the real DSP is about twice as slow (S5 first).
+
+| No. | Test | How | Expected | Result |
+|---|---|---|---|---|
+| S8 | The opening and the title | press 4, then watch | the orchestra's music in sampled instruments, in stereo, at its tempo ; ORIGIN FX's fireworks (OPL2) over it ; no crackle, no stall | - |
+| S9 | Menus and scenes | a new game, the introduction, the pilots' room | the music, the voices of the scenes over it | - |
+| S10 | A flight | the first mission : fly, shoot, take hits, the wingman's call | the music on, the guns, explosions and engines (OPL2), the speech ; the picture as smooth as with choice 2 | - |
+| S11 | Back to CAMP, the next scene | land or F10 | the music again, no silence, no hang | - |
+| S12 | Without the bank | rename `DATA\SAMPLES.DAT`, press 4 | the AdLib (choice 2) instead, no crash | - |
+
 ## T. TT030
 
 | No. | Test | How | Expected | Result |
