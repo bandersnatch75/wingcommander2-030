@@ -6,7 +6,7 @@
 ; Keys : arrows (stick), "," "." or Insert Delete (roll), Shift (full stick), + - (speed), Backspace (stop), Tab (afterburner),
 ; Space (guns), Return (missile), G (next gun), W (next missile ; both on the weapons screen of the cockpit),
 ; F1 front, F2 left, F3 right, F4 rear, T (target screen, then next target), L (target kept), N (navigation screen, then next
-; point), Esc (desktop) ; joystick or joypad : stick, button (A) : guns, B : missile.
+; point), P (pause : "GAME PAUSED", a key goes on ; Ctrl+P : no box), Esc (desktop) ; joystick or joypad : stick, button (A) : guns, B : missile.
 ; -DCAMP_CHILD : a mission of the campaign (flycamp.i, tools-py/make_missions.py) : Esc : left, F10 : as if carried out.
 ; Logic : 15 steps/s (the original's : 4 ticks of 60 Hz), timed by clock50 ; each step computes what the drawing reads
 ; (image_step) ; one image drawn after the steps due, as many as the machine can.
@@ -375,6 +375,9 @@ EVENT_SECTOR	equ	1
 	bne.s	.nokeys
 	bsr	keys_step
 	bsr	instr_keys
+	tst.b	loop_pause
+	beq.s	.nokeys
+	bsr	fl_pause
 .nokeys:
 	ifd	MAP_DEMO		; (-DMAP_DEMO=n : the navigation map at the step n, as N twice)
 	addq.w	#1,nm_demo_steps
@@ -839,6 +842,186 @@ de_flip:
 	move.l	slot_back,slot_front
 	move.l	d0,slot_back
 	rts
+
+; The pause (P : loop.i ; model tools-py/wc/pause.py) : loop_pause 1 : "GAME PAUSED" in a box over the shown image (0x37944 : lines 40
+; to 60, x from 159 - w / 2 to 161 + w / 2, w the text's width in P_VFONT ; filled in 8A84, framed in 8A86, the text in 8A83 centred from
+; line 46), 2 (Ctrl+P) : no box ; then until a key or a click (0x7cfa) ; the image as it was. The clock taken again : no steps owed.
+PS_Y0		equ	40
+PS_Y1		equ	60
+fl_pause:
+	movem.l	d0-d7/a0-a4/a6,-(sp)
+	move.l	target,-(sp)
+	move.l	in_clip,-(sp)
+	move.l	in_clip+4,-(sp)
+	bsr	in_whole
+	move.l	screen_front,target
+	cmp.b	#1,loop_pause
+	bne	.wait
+	move.l	pp_tab+P_VFONT,a3	; the text's width
+	lea	ps_text(pc),a0
+	moveq	#0,d1
+.wd:	moveq	#0,d0
+	move.b	(a0)+,d0
+	beq.s	.wde
+	moveq	#0,d2
+	move.b	2(a3,d0.w),d2
+	add.w	d2,d1
+	bra.s	.wd
+.wde:	move.w	d1,ps_w
+	lsr.w	#1,d1
+	move.w	#159,d0
+	sub.w	d1,d0
+	move.w	d0,ps_x0
+	add.w	#161,d1
+	move.w	d1,ps_x1
+	moveq	#0,d7			; the image under it kept
+	bsr	ps_keep
+	move.b	$8a84(a5),d0		; filled, framed
+	bsr	in_colour
+	move.w	d0,d4
+	movem.w	ps_x0,d0/d2
+	moveq	#PS_Y0,d1
+	moveq	#PS_Y1,d3
+	bsr	in_rect
+	move.b	$8a86(a5),d0
+	bsr	in_colour
+	move.w	d0,d4
+	movem.w	ps_x0,d0/d2
+	moveq	#PS_Y0,d1
+	moveq	#PS_Y0,d3
+	bsr	in_rect
+	movem.w	ps_x0,d0/d2
+	moveq	#PS_Y1,d1
+	moveq	#PS_Y1,d3
+	bsr	in_rect
+	move.w	ps_x0,d0
+	move.w	d0,d2
+	moveq	#PS_Y0,d1
+	moveq	#PS_Y1,d3
+	bsr	in_rect
+	move.w	ps_x1,d0
+	move.w	d0,d2
+	moveq	#PS_Y0,d1
+	moveq	#PS_Y1,d3
+	bsr	in_rect
+	move.w	ps_x1,d0		; the text centred (0x15626 mode 2) : x0 + (room - w + 1) / 2
+	sub.w	ps_x0,d0
+	addq.w	#1,d0
+	move.w	ps_w,d1
+	cmp.w	d0,d1
+	bgt.s	.nc
+	sub.w	d1,d0
+	addq.w	#1,d0
+	asr.w	#1,d0
+	bra.s	.cx
+.nc:	moveq	#0,d0
+.cx:	add.w	ps_x0,d0
+	move.w	d0,ps_x
+	move.b	$8a83(a5),d0
+	bsr	in_colour
+	move.w	d0,ps_ink
+	move.b	$8a84(a5),d0
+	bsr	in_colour
+	move.w	d0,ps_paper
+	move.l	pp_tab+P_VFONT,a3
+	lea	ps_text(pc),a6
+.ch:	moveq	#0,d0
+	move.b	(a6)+,d0
+	beq.s	.che
+	moveq	#0,d5
+	move.b	2(a3,d0.w),d5		; width
+	move.w	2+256(a3,d0.w*2),d1	; the glyph's offset
+	lea	(a3,d1.w),a0
+	move.l	target,a1
+	add.l	#(PS_Y0+6)*LINE,a1
+	move.w	ps_x,d1
+	lea	(a1,d1.w*PX),a1
+	move.w	(a3),d3			; height
+	subq.w	#1,d3
+	bmi.s	.cn
+.gy:	move.l	a1,a2
+	move.w	d5,d2
+	subq.w	#1,d2
+	bmi.s	.gn
+.gx:	move.b	(a0)+,d1
+	beq.s	.g0
+	cmp.b	#1,d1
+	bne.s	.g2
+	PXW	ps_ink+2-PX,(a2)+	; (8 bits : the word's low byte)
+	bra.s	.gc
+.g2:	PXW	ps_paper+2-PX,(a2)+
+	bra.s	.gc
+.g0:	addq.l	#PX,a2
+.gc:	dbra	d2,.gx
+.gn:	lea	LINE(a1),a1
+	dbra	d3,.gy
+.cn:	add.w	d5,ps_x
+	bra.s	.ch
+.che:	move.l	screen_front,a0
+	bsr	fl_show
+	bsr	vsync
+.wait:	bsr	kb_flush		; until a key or a click (0x7cfa)
+	move.b	mouse_buttons,d6
+.w:	bsr	vsync
+	bsr	kb_take
+	tst.w	d0
+	bmi.s	.m
+	btst	#7,d0
+	beq.s	.go
+	bra.s	.w
+.m:	move.b	mouse_buttons,d0
+	move.b	d0,d1
+	not.b	d6
+	and.b	d6,d1			; (a button newly down)
+	move.b	d0,d6
+	and.b	#3,d1
+	beq.s	.w
+.go:	cmp.b	#1,loop_pause
+	bne.s	.e
+	moveq	#1,d7			; the image again
+	bsr	ps_keep
+	move.l	screen_front,a0
+	bsr	fl_show
+	bsr	vsync
+.e:	bsr	kb_flush
+	sf	loop_pause
+	bsr	clock50			; (no steps owed for the pause)
+	move.l	d0,clock_last
+	clr.w	clock_rest
+	move.l	(sp)+,in_clip+4
+	move.l	(sp)+,in_clip
+	move.l	(sp)+,target
+	movem.l	(sp)+,d0-d7/a0-a4/a6
+	rts
+
+; The box's place in target : d7 = 0 into ps_buf, 1 back.
+ps_keep:
+	move.l	target,a1
+	add.l	#PS_Y0*LINE,a1
+	move.w	ps_x0,d0
+	lea	(a1,d0.w*PX),a1
+	move.w	ps_x1,d2
+	sub.w	d0,d2
+	addq.w	#1,d2
+	mulu.w	#PX,d2
+	subq.w	#1,d2
+	lea	ps_buf,a3
+	moveq	#PS_Y1-PS_Y0,d3
+.y:	move.l	a1,a0
+	move.w	d2,d0
+	tst.w	d7
+	bne.s	.p
+.s:	move.b	(a0)+,(a3)+
+	dbra	d0,.s
+	bra.s	.n
+.p:	move.b	(a3)+,(a0)+
+	dbra	d0,.p
+.n:	lea	LINE(a1),a1
+	dbra	d3,.y
+	rts
+
+ps_text:	dc.b	"GAME PAUSED",0
+	even
 
 ; A key pressed (not one held before the death : kb_flush at its start) -> de_abort.
 de_keys:
@@ -1424,6 +1607,13 @@ screen_back:	ds.l	1
 target:		ds.l	1		; screen being drawn
 view:		ds.l	1		; -> record of P_VIEWS
 clock_last:	ds.l	1
+ps_x0:		ds.w	1		; (fl_pause : the box's x0, x1, the text's width, its x, colours)
+ps_x1:		ds.w	1
+ps_w:		ds.w	1
+ps_x:		ds.w	1
+ps_ink:		ds.w	1
+ps_paper:	ds.w	1
+ps_buf:		ds.b	PX*320*(PS_Y1-PS_Y0+1)
 clock_rest:	ds.w	1
 	ifd	SCENE_TEST
 scene_steps:	ds.w	1

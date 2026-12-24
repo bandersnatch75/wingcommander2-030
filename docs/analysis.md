@@ -904,3 +904,20 @@ scripts/loop68_test.sh` (0 gap).
   the screens are drawn after the hand.
 - Model `hand.py` ; `hand.py check [N]` : WC2.EXE with EMS, random stick, missions 1 (V00) and 032 (V01) : the box on the screen and
   `BE82` after each 0xcb3f, 0 gap (330 images, pictures 0-3, 5, 6, 9-11, 13-15 : the keyboard's stick never reaches 4, 7, 8, 12, 16 there).
+
+## The flight's other keys (0x6658, read 2026-12-24 ; the pause ported, the others not yet)
+- No options screen in the flight (OPTIONS.V00 is the ready room's picture, 0x34ebc) : the PC's settings are keys, each with a message
+  on the line (0x5227f) : Ctrl+S the sound effects (`070E`), Ctrl+M the music (`070C`), M the messages' speed (`7B74`, 1-5 : "MESSAGES SPEED
+  IS NOW %d."), Ctrl + / - frames skipped (`00B4`, 0-4), Alt + / - the frame's duration (`00B6`, "%d/60th SEC FRAME DURATION."), Ctrl+V the
+  version (a pause), V the radio's video images (`7B77` : "VIDEO IMAGES SUPRESSED" / "ENABLED").
+- **P** (0x52350(1)) : "GAME PAUSED" in a box at the top of the view (0x37944 : 3Bh bytes of the near heap ; else on the message line),
+  the game stopped until a key (0x7cfa), the box removed ; Ctrl+P : stopped until a key, no box.
+- F5, F6 (0x48451), F7 (with a target), F9 (0x5afd : a wingman, 0x483ce(5, `43C7`)) : the views from outside ; F8 the missile camera
+  (`46DA` : "MISSILE CAMERA ON" / "OFF") ; R the flight recorder (`BDA2`, never in the flight) ; D the damage screen (0xd632, 0xd694(0, 2)).
+- Checked in the bench (BENCH_EMS=1, mission 1) : P shows the box, Space goes on ; F5, F6, F7, F9 the views from outside ; V its message.
+  The port (FIGHT) : F5 changes nothing.
+- **The pause, ported** (2026-12-24 : `fl_pause` in fly.s, asked by `keys_step` in loop.i through `loop_pause` ; model `tools-py/wc/pause.py`,
+  `pause.py check` : the box against the bench's screen, 0 pixel, the steps stopped, going on after Space) : the box drawn over the shown
+  image, the image under it kept and put back ; a key down or a new mouse click ends it ; the clock taken again after it (no steps owed) ;
+  P held : once (the original clears its keys' tables). Music and speech go on (interrupts), as the PC's. `scripts/pause_test.sh` : the
+  Falcon's and the TT's box the original's colours (RGB565's rounding), the image still during it, moving after Space ; `CTRL=1` : no box.

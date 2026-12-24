@@ -361,6 +361,18 @@ keys_step:
 	move.w	(sp)+,d7
 	moveq	#0,d0
 	move.b	KEY(a5),d0
+	cmp.b	#$19,d0			; P : the pause (0x52350 : the box, Ctrl+P : none) asked to the program (loop_pause), once
+	bne.s	.np			;  until P is let go (the original clears its keys' tables after it)
+	tst.b	loop_pblock
+	bne	.f
+	st	loop_pblock
+	move.b	#1,loop_pause
+	move.w	SHIFTS(a5),d1
+	and.w	#$1800,d1
+	beq	.f
+	move.b	#2,loop_pause
+	rts
+.np:	sf	loop_pblock
 	cmp.b	#$3b,d0
 	blo.s	.nv
 	cmp.b	#$3e,d0
@@ -1663,6 +1675,8 @@ loop_list:	ds.w	NOBJ+1
 loop_held:	ds.b	128		; keys held (PC codes), steps since the press
 loop_age:	ds.b	128
 loop_alt:	ds.b	1
+loop_pause:	ds.b	1		; P : 1 the pause with its box, 2 without (Ctrl+P) ; the program pauses, then clears it
+loop_pblock:	ds.b	1		; (P held : once)
 		even
 lp_i:		ds.w	1
 lp_s:		ds.w	1

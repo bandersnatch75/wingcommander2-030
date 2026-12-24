@@ -144,3 +144,4 @@ Keys 1 to 6: test; C: compensation of the fine scrolling; Esc: exit. Photo or vi
 | T8 | Its speed (`FIGHT8B.PRG`) | note the MEASURE lines | shown ~6 ms per image (Hatari : logic 2.6, projection 2.6, drawing 3.7, shown 5.9 ms) | - |
 | T9 | Back to CAMP after the flight on a TT | land or F10 | the base's scene in its colours, the TT palette right | - |
 | T10 | Voices on the TT (DMA sound) | sound's choice 2 (voices only) then 3 (MT-32 + voices) ; the introduction of a new game, the wingman's call in the first mission | the voices clear, at the right pitch, no clicks between ticks, none cut ; with 3 the MT-32's music with them | - |
+| T11 | The flight's pause on a TT (`FIGHT8.PRG`) | P, wait, Space ; Ctrl+P, a key | "GAME PAUSED" in a blue box with a red frame, the image still, the music going on ; Space : the box gone, the flight going on where it was ; Ctrl+P : no box | - |
