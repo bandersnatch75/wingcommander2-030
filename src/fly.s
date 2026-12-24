@@ -122,6 +122,10 @@ VW_SIZE		equ	32
 	endc
 
 main:
+	move.l	#fl_ex_clean,ex_clean	; (an exception : falcon.i's ex_trap)
+	ifd	MEM_START		; (tests : the memory free as the flight starts, before its own : with MEM_LEFT)
+	bsr	mem_left
+	endc
 	move.l	a6,screen_front
 	move.l	#SCR_SIZE,d0
 	move.l	vga_margin,d1
@@ -266,6 +270,13 @@ main:
 	move.l	d0,clock_last
 	clr.w	clock_rest
 .loop:
+	ifd	EX_TEST			; (tests : an illegal instruction at step EX_TEST : falcon.i's exit after an exception)
+	addq.w	#1,ex_test_n
+	cmp.w	#EX_TEST,ex_test_n
+	bne.s	.nex
+	illegal
+.nex:
+	endc
 	ifd	CAMP_CHILD
 	move.w	#15,exit_code
 	tst.b	keys+$44
@@ -487,6 +498,17 @@ EVENT_SECTOR	equ	1
 .wait:	bsr	vsync
 	bra	.loop
 .end:
+	ifd	SOUND
+	bsr	snd_remove
+	endc
+	bra	remove_ikbd
+; The exit after an exception (falcon.i ex_out) : the sound, the keyboard given back.
+	ifd	EX_TEST
+	section	bss
+ex_test_n:	ds.w	1
+	section	text
+	endc
+fl_ex_clean:
 	ifd	SOUND
 	bsr	snd_remove
 	endc

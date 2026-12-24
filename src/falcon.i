@@ -151,7 +151,11 @@ start:
 	bne.s	.mn
 	bsr	save_crossbar
 .mn:	move.l	screen,a6
+	move.l	sp,ex_stack		; (an exception : a clean exit from here, ex_trap)
+	bsr	ex_set
 	bsr	main
+ex_back:
+	bsr	ex_restore
 
 	; safety net: restore the VBL vector, stop any sound still playing, restore the crossbar
 	move.w	sr,-(sp)
@@ -211,9 +215,132 @@ sys_exit:
 	move.w	exit_code,-(sp)		; Pterm(exit_code) : 0, or what the program left there (a program run by another)
 	move.w	#$4c,-(sp)
 	trap	#1
+; Traps on the vectors 2-8 (bus error, address error, illegal instruction, division by zero, CHK, TRAPV,
+; privilege) while main runs : instead of the TOS's bombs (drawn on its screen, not shown : the image frozen,
+; our interrupts going on, the music, the keyboard kept : Wing Commander 030 on a real Falcon, 2026-10-31),
+; the program's undoing (ex_clean), the usual exit (video, palette, sound matrix) and "Exception n, PC +x
+; (from start : a -L listing), address a" ; Pterm(EX_CODE). A program run by another that ends with EX_CODE :
+; the caller leaves too (ex_leave).
+EX_CODE		equ	99
+ex_set:
+	movem.l	d0/a0-a2,-(sp)
+	lea	8.w,a0
+	lea	ex_old,a1
+	lea	ex_stubs(pc),a2
+	moveq	#7-1,d0
+.p:	move.l	(a0),(a1)+
+	move.l	a2,(a0)+
+	addq.l	#4,a2			; (each entry : bsr.s + nop = 4 bytes)
+	dbra	d0,.p
+	st	ex_on
+	movem.l	(sp)+,d0/a0-a2
+	rts
+ex_restore:
+	movem.l	d0/a0-a1,-(sp)
+	tst.b	ex_on
+	beq.s	.f
+	move.w	sr,-(sp)
+	or.w	#$0700,sr
+	lea	8.w,a0
+	lea	ex_old,a1
+	moveq	#7-1,d0
+.r:	move.l	(a1)+,(a0)+
+	dbra	d0,.r
+	sf	ex_on
+	move.w	(sp)+,sr
+.f:	movem.l	(sp)+,d0/a0-a1
+	rts
+ex_stubs:
+	rept	7
+	bsr.s	ex_trap
+	nop
+	endr
+ex_trap:				; (sp) = return of the bsr (-> the vector), then the exception's frame
+	move.w	#$2700,sr
+	move.l	(sp)+,d1
+	sub.l	#ex_stubs+2,d1
+	lsr.l	#2,d1
+	addq.l	#2,d1			; the vector's number
+	move.l	2(sp),d3		; PC
+	moveq	#0,d4
+	move.w	6(sp),d0		; the frame's format : 4 (68060's access fault) : the address at +8 ; $a, $b (68030's
+	lsr.w	#8,d0			;  bus error) : at +$10
+	lsr.w	#4,d0
+	cmp.w	#4,d0
+	bne.s	.n4
+	move.l	8(sp),d4
+	bra.s	.a
+.n4:	cmp.w	#$a,d0
+	blo.s	.a
+	move.l	$10(sp),d4
+.a:	move.l	ex_stack,sp
+	bsr	ex_restore
+	clr.b	$fffffa0f.w		; (an exception in an interrupt : the MFP's in-service bits, ISRA and ISRB, cleared)
+	clr.b	$fffffa11.w
+	lea	ex_text,a0
+	lea	.t1(pc),a1
+	bsr.s	.str
+	move.l	d1,d0
+	moveq	#1,d2
+	bsr.s	.hex
+	lea	.t2(pc),a1
+	bsr.s	.str
+	move.l	d3,d0
+	sub.l	#start,d0
+	moveq	#6,d2
+	bsr.s	.hex
+	lea	.t3(pc),a1
+	bsr.s	.str
+	move.l	d4,d0
+	moveq	#8,d2
+	bsr.s	.hex
+	lea	.t4(pc),a1
+.c:	move.b	(a1)+,(a0)+
+	bne.s	.c
+	move.l	#ex_text,exit_msg
+	bra	ex_out
+.str:	move.b	(a1)+,(a0)+
+	bne.s	.str
+	subq.l	#1,a0
+	rts
+.hex:	move.w	d2,d5			; d0.l -> d2.w hexadecimal digits at a0
+	subq.w	#1,d5
+	lsl.w	#2,d2
+	ror.l	d2,d0
+.l:	rol.l	#4,d0
+	moveq	#$f,d6
+	and.w	d0,d6
+	move.b	.d(pc,d6.w),(a0)+
+	dbra	d5,.l
+	rts
+.d:	dc.b	"0123456789ABCDEF"
+.t1:	dc.b	13,10,"Exception ",0
+.t2:	dc.b	", PC +",0
+.t3:	dc.b	", address ",0
+.t4:	dc.b	13,10,"(please report it : the machine, what you did)",13,10,0
+	even
+; A program run by this one ended by an exception (Pterm(EX_CODE)) : this one leaves too. Supervisor mode.
+ex_leave:
+	move.l	ex_stack,sp
+	move.l	#.m,exit_msg
+	bra	ex_out
+.m:	dc.b	13,10,"Stopped : the program it ran met an exception (its message was shown before).",13,10,0
+	even
+ex_out:	move.w	#$2300,sr
+	move.l	ex_clean,d0		; (the program's sound, keyboard)
+	beq.s	.n
+	move.l	d0,a0
+	jsr	(a0)
+.n:
+	ifnd	EX_TEST			; (EX_TEST, fly.s's test : no key awaited, its caller goes on)
+	move.w	#1,exit_wait
+	endc
+	move.w	#EX_CODE,exit_code
+	bra	ex_back
+
 quit_super:				; (leaving before any video change, in supervisor mode)
 	move.b	old_conterm,$484.w
-	bra.s	sys_exit
+	bra	sys_exit
 
 ; Allocate a screen in ST-RAM, aligned on 256 bytes, with vga_margin black bytes before and after.
 ; Out: d0 = address (0 on failure, Z flag set)
@@ -974,6 +1101,12 @@ old_log:	ds.l	1
 screen:		ds.l	1
 old_ssp:	ds.l	1
 old_conterm:	ds.w	1		; (a byte) the TOS's conterm ($484) at the start
+ex_stack:	ds.l	1		; (sp around main : ex_trap, ex_leave)
+ex_old:		ds.l	7		; vectors 2-8 before ours
+ex_on:		ds.b	1
+		even
+ex_clean:	ds.l	1		; the program's own undoing (sound, keyboard) before the exit after an exception, or 0
+ex_text:	ds.b	96
 exit_msg:	ds.l	1
 video_old:	ds.l	1		; (video_switch) the VBL vector during the switch
 video_black:	ds.l	256		; (video_switch) black for VsetRGB

@@ -510,3 +510,36 @@ repeated in `CLAUDE.md` (Architecture decisions).
   hand left out, older than it), RENDTJ 2002 (as before), RENDT8 3, RENDTL8 0 ; `NO_HAND=1 test_render.py compare` : the control, gaps
   in every front view. `install_test.sh` : DATA's 19 files the same (its default VBL now 3000 : the whole run needs ~2 200) ;
   campaign2 on the Falcon : the same pictures. Drawn only when the picture changes : no measurable cost.
+
+## 2026-12-24 : Wing Commander 030's testers' bugs, looked for in WC2 (owner : "regarde tous les bugs identifiés par des testeurs dans WC1")
+Each bug found by the testers or on the owner's real Falcon in WC1 (its git history from the testers' version, b26de41, its
+hardware-tests.md and decisions.md), against WC2 :
+- **A crash froze the picture, music and keyboard going on** (WC1 27ba89e) : **missing here, added**. `falcon.i` traps the vectors 2-8
+  around `main` (`ex_set`, `ex_trap`) : the program's undoing (`ex_clean` : fly.s and play.s give back the sound and the keyboard), the
+  usual exit (video, palette, matrix), "Exception n, PC +x, address a" (68060's frame 4 too), a key, Pterm(`EX_CODE` = 99). A program
+  run by another that ends so (FLIGHT, FSCENE) : the caller leaves too (`ex_leave`, campaign.i, flyscene.i). `MAIN_SRC=fly.s
+  scripts/variant.sh EXT -DEX_TEST=40 -DNO_SOUND=1` : an illegal instruction at step 40 (no key awaited with EX_TEST) ; in CAMP :
+  `MISSIONS=010 AUTO=3000 FLIGHT_OPTS=-DEX_TEST=40 OPTS=-DNO_INTRO=1 scripts/campaign.sh -t tools-py/wc/scripts/campaign2.txt excamp 9000`
+  (FLIGHT's message, then CAMP's "Stopped", the desktop). Hardware test A9.
+- **The heaps not given back at each mission, the game's data overwritten from the third** (WC1 cc1c9db) : not here : FLIGHT and FSCENE
+  are children, their memory freed at their end. Measured : `FLIGHT_OPTS="-DMEM_LEFT=1 -DMEM_START=1"`, campaign2 (4 flights) : the
+  memory free as each flight starts the same each time (7CB600h).
+- **The program's drive forced to C:, the program in a folder** (WC1 2c4a729, 351a01b) : not here : no Dsetdrv nor Dsetpath, every
+  file named from the current folder (the program's, from the desktop). `C:\` only in MSTART_TEST's files.
+- **The mouse with the MT-32 quit the game** (WC1 E3c : the IPL raised by the sound) : not here : `SND_LOCK` masks Timer A only, the
+  keyboard's ACIA kept served.
+- **The joypad's A button, the joystick's lost "centre"** (WC1 F2, ddb038b) : not here : `ikbd.i` reads the buttons first, `ikbd_resync`
+  ($16), `ikbd_check` after an overrun.
+- **The radar's target point frozen by drawing every other turn** (WC1 1af1954) : not here : WC2's radar has no blinking point, the
+  blinks (lock box, lights) are words of the logic.
+- **Radio messages drawn over each other when catching up** (WC1 d57c0ef) : not here : the line is drawn from the state at each picture,
+  its old extent erased from the record of the screen drawn (`rd_prepare`, `SL_LINE`).
+- **The ejection ended the campaign** (WC1 ca19474) : not here : `CODE=2 ... ends.txt` : "You have ejected", Replay Mission / Continue
+  Script, then the room again.
+- **The briefing's speaker drawn with another's body** (WC1 143d8f1, a port of the briefing) : WC2 runs the original's VM and heap.
+- **Asteroids that never struck** (WC1 0002627 : 0x48610, the object on the view ?) : **here in another form** : WC2's 0x42f60 (the
+  same question : the object's box from SUPERTM, entry DF1E, against the view's clip BD34) is `weapons.seen` / the 68030's : "projected"
+  only (SCREEN_X not HIDDEN). An asteroid, a missile or debris touching a ship while projected but outside the window : the original
+  takes it out silently, the port strikes. The tests stub DF1E (always 1), as the port. To do : the box (`scale.box`, `object_image` +
+  the scaler's box-only mode) ; the tests with the bench's driver.
+- Not for WC2 : the Secret Missions' and the floppy copy's conversions, Paula, the joypad's Pause (reverted), the 4 MB version.

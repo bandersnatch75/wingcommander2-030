@@ -454,6 +454,8 @@ cm_flight:
 	ifd	TRACE
 	move.l	d7,$3cc.w
 	endc
+	cmp.l	#EX_CODE,d7			; (FLIGHT met an exception : CAMP leaves too, falcon.i)
+	beq	ex_leave
 	tst.l	d7
 	bmi	.no
 	moveq	#15,d0				; the code : B0, 15 : left

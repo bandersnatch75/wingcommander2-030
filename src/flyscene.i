@@ -99,6 +99,8 @@ fl_scene:
 	move.w	$cf98(a5),d0
 	move.w	22(a5,d0.l),$3fc.w
 	endc
+	cmp.l	#EX_CODE,d7			; (FSCENE met an exception : the flight leaves too, falcon.i)
+	beq	ex_leave
 	tst.l	d7
 	bmi.s	.f				; (no such program, or no file for it : nothing)
 	move.w	d7,$b0(a5)			; B0 = var 9

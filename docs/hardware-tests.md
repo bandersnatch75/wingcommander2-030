@@ -37,6 +37,7 @@ to the disk):
 | A6 | With accessories / AUTO (NVDI...) | usual setup | no conflict (IKBD and VBL hooked) | - |
 | A0 | Started on a machine that is not a target (ST / STE; `src/machcheck.i`) | run the game on an ST or STE (or in an emulator) | its message, "Machine found", a key: the desktop again, no bombs | Hatari (`scripts/machine-test.sh`, TOS 1.04 / 1.62 / 2.06 / 3.06): OK; real ST: - |
 | A7 | A key held when the program takes the keyboard (the TOS's click and repeat off from the start: `falcon.i`, conterm `$484`) | hold a key during the start of the program; then quit, and press a key on the desktop | no click, no noise in the program; the desktop's click and repeat back after the exit (a key held at the takeover: clicks until the next key) | Hatari + EmuTOS: OK; real TOS: - |
+| A9 | A crash : a clean exit (`falcon.i` ex_trap ; `EXT.PRG` : `MAIN_SRC=fly.s scripts/variant.sh EXT -DEX_TEST=40 -DNO_SOUND=1`) | run `EXT.PRG` : an illegal instruction at step 40 | "Exception 4, PC +..." on the desktop, a key, the desktop intact (colours, mouse, no sound) ; Hatari 2026-12-24 : OK | - |
 
 ## B. Video, RGB / TV (PAL 50 Hz)
 

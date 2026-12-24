@@ -971,4 +971,5 @@ scripts/loop68_test.sh` (0 gap).
 - Two more states the game never has, met by the full loop68 (2026-12-24) : an INTEL slot (6E46) above 4 (0x3298c writes past its table
   of 5 words : `test_loop68.intel_slots`) ; the wingman on the enemies' side (his VID-COM options and the 3 taunts : 8, past the tables of 7
   options C3A6 / C2D7 : test_vidcom.state). Then the full loop68 (`VBL=250000`, 4980 cases and 200 steps) : 0 gap in all 167 groups.
-- To look at : `test_vidcom.py 60 3`, key 03 : 1 gap in the PC's stack (FDF4-FDFF), the same before these changes.
+- `test_vidcom.py 60 3`, key 03 : 1 gap in the PC's stack (FDF4-FDFF) : the test's mask, not a gap. SP is FF40 as the key's handler
+  starts ; a message sent goes deeper than FE00, the mask's old start : now from SP - 400h (0 gap).

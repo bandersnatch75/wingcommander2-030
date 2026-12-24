@@ -76,6 +76,9 @@ explain the choices to the owner in French.
   pixels in a cockpit (count 0) is skipped (it looped 65536 times : the freeze of mission 032).
 - **The pilot's hand** (EMS only in the original : `draw_hand`, instr_draw.i ; fixed set `HAND_SET` = PILOTANM.VGA block 3) : `render_test.sh`
   draws `hand.py`'s hand on the original's screens (the bench has no EMS) ; `NO_HAND=1` : without it (a control).
+- **A crash** (vectors 2-8 while `main` runs) : `falcon.i` ex_trap : the program's `ex_clean`, the usual exit, "Exception n, PC +x,
+  address a", Pterm(`EX_CODE` 99) ; FLIGHT or FSCENE ended so : CAMP / the flight leave too (`ex_leave`). `-DEX_TEST=n` (fly.s) : an illegal
+  instruction at step n ; `-DMEM_START` (with `-DMEM_LEFT`) : the memory free as FLIGHT starts.
 - **The pause** (P : "GAME PAUSED" in a box, a key or a click goes on ; Ctrl+P : no box) : `fl_pause` (fly.s), model `pause.py check` ;
   `scripts/pause_test.sh [PROG]` (`CTRL=1`, a TT : `MACHINE=tt KEY_WAIT=12 ... FIGHT8.PRG`).
 - **The views from outside** (F5 chase, again : slow ; F6 the wing, the whole screen : P_VIEWS record 5, TL_ROWS 25 ; F7 the target ; F8 the missile

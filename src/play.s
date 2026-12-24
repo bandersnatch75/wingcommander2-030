@@ -57,6 +57,7 @@ PL_HASH	macro				; \1 = a function -> \2.w = its first place
 	endm
 
 main:
+	move.l	#pl_ex_clean,ex_clean	; (an exception : falcon.i's ex_trap)
 	move.l	#pc_mem,pc_base
 	ifd	FLIGHT_CHILD
 	bsr	fc_args
@@ -123,6 +124,10 @@ pl_prepare:
 	bsr	hp_high_make
 	bsr	pl_trig
 	rts
+; The exit after an exception (falcon.i ex_out) : the sound, the keyboard given back.
+pl_ex_clean:
+	bsr	snd_remove
+	bra	remove_ikbd
 pl_leave:
 	bsr	remove_ikbd
 	move.l	screen,a0			; (black before the desktop)

@@ -170,7 +170,7 @@ def flight(o, nsteps, rnd, rep):
     def begin(mu, address, size, _):
         m = f.Mem(b.dgroup(), t.TABLES)
         m.k, m.new = m.b(f.KEY) & 0xFF, b.r("si")
-        s["m"], s["before"] = m, bytes(m.d)
+        s["m"], s["before"], s["sp"] = m, bytes(m.d), b.r("sp")
 
     def end(mu, address, size, _):
         m = s.pop("m", None)
@@ -185,7 +185,9 @@ def flight(o, nsteps, rnd, rep):
         v.key(m, m.k, m.new)
         s["n"] += 1
         s["cleared"] |= got[v.CLEARED]
-        g = gaps(got, m.d, SOUND + CLOCK + DRAWN + HEAP + [(0xD100, 0xD200), (0xFE00, 0x10000)])
+        g = gaps(got, m.d, SOUND + CLOCK + DRAWN + HEAP + [(0xD100, 0xD200),
+                 (min(0xFE00, (s["sp"] - 0x400) & 0xFFFE), 0x10000)])      # (the stack under the handler : SS = DS ; a deeper
+                                                                            #  chain, a message sent, reaches FDF4)
         rep.note(f"key {m.k:02x}", not g, (s["n"], [(f"{x:04x}", s["before"][x], "->", got[x], "model", m.d[x]) for x in g[:12]]))
     for off, h in ((0x6721, begin), (0x681B, begin), (0x69EC, end)):
         mu.hook_add(UC_HOOK_CODE, h, None, o.lin(off), o.lin(off))
