@@ -572,3 +572,27 @@ hardware-tests.md and decisions.md), against WC2 :
   the same ; the audit of the new history : 0 window (control : the old one, 27).
 - The old `.git` kept outside : `~/Projets/wingcommander2-falcon.avant-nettoyage.git` (never pushed). `audit_release.py --since REF` :
   the commits not yet pushed ; before each push, `--since origin/main` : 0 window (CLAUDE.md).
+
+## 2026-12-24 : the music with samples, its cost with the OPL2 on the same DSP (owner : "lance le chiffrage")
+- **Measured, Hatari** (bare Falcon, 24 585 Hz) : the OPL2 alone (`opl_test.sh` bench) 24.5 % of the DSP (the bench's worst block, 32 writes
+  each block, 69.3 %) ; the sampler alone (`SAMPB*`) 16 voices 34.8 %, 24 voices 52.3 %. The two are separate work on one DSP : they add up.
+- **Hatari's DSP runs about twice as fast as the real one**, and the two counts agree with it : budget 651 instruction cycles a frame
+  (16 MIPS / 24 585 Hz). The OPL2 counted by hand : 9 channels always computed (31-34 cycles each, silent or not) + the envelopes
+  (~23 a frame) : ~320 (49 %) = 2 x 24.5 %. The sampler : ~20.5 instructions a voice and a frame (resample 9, mix 4, unpack and slopes
+  ~7.5 at a step of 0.75) and ~10 accesses to external memory (FLUX, TEMP, RING are all external) : 2 x 34.8 % / 16 gives ~28 cycles.
+- **The real Falcon, estimated** (85 % of 651 = 553 cycles kept as the limit ; the speech's mix and the interrupts ~20) :
+  | OPL2 | sampler | cycles | DSP |
+  |---|---|---|---|
+  | all 9 channels (as now) | 16 voices | 320 + 20 + 450 | 122 % : no |
+  | all 9 channels | 8 voices | 320 + 20 + 225 | 87 % : at the limit |
+  | the effects' channels only, 4 playing (~34 each + 25) | 12 voices | 161 + 20 + 340 | 80 % |
+  | the same | 16 voices | 161 + 20 + 450 | 97 % : no |
+  | the same, sampler's resample and mix in one pass (~22 a voice) | 16 voices | 161 + 20 + 355 | 82 % |
+- **Consequences** : as it is (the OPL2 computing its 9 channels for the effects), samples leave room for 8 voices : too few for the
+  Roland's pieces. Needed : (1) the OPL2 skipping its silent channels (key off and envelope at the bottom) : with samples it plays only
+  the effects (music.i : channels 2-9 taken from the music, a stereo effect two) ; how many play at once in a fight is still to count
+  (the worst : 8, the whole OPL2 again : a cap of effects' voices in that mode, or the OPL2 at half rate for them) ; (2) the sampler's
+  resample and mix fused (TEMP gone : 2 external accesses and a pass less). Then 12 to 16 voices.
+- The 68030's share (Hatari's 68030 is close to the real one) : 12 % at 16 voices, 17.6 % at 24.
+- Not measured together yet (a program with both : the next step if this way is kept) ; the factor 2 to be checked by the kit's tests S
+  on the real Falcon (SAMPB*.TXT).
