@@ -226,6 +226,7 @@ def states(n, seed):
                 yield name, op, [0] * 10, m, lambda m, _: lock.step(m)
                 continue
             random_state(m, rnd, ships)
+            intel_slots(m, rnd)
             for i in range(10, loop.NVIEW):                 # (ships : objects 0 to 9 only, as in the game)
                 if m.w(f.TYPE + 2 * i) >= 12:
                     m.sw(f.TYPE + 2 * i, rnd.choice([3, 8]))
@@ -411,11 +412,19 @@ def field_state(name, m, rnd):
     return [0] * 10, m, lambda m, _: fields.step(m)
 
 
+def intel_slots(m, rnd):
+    """The INTEL slot of each ship (6E46) : -1 to 4 in the game ; another value makes 0x3298c write outside its table of 5 words."""
+    for i in range(10):
+        if not -1 <= m.w(ai.STYLE + 2 * i) <= 4:
+            m.sw(ai.STYLE + 2 * i, rnd.choice([-1, 0, 1, 2, 3, 4]))
+
+
 def battle(m, name, rnd):
     """-> registers, model before, what to run."""
     real = name.split(",")[0] if "player" in name else name
     _, args, model = test_weapons.FUNCTIONS[real]
     test_weapons.battle(m, rnd)
+    intel_slots(m, rnd)
     if m.b(weapons.TARGET) == -1:
         m.sw(0x74A, 0)                                      # (aiming at nothing : a vector read in front of the table)
     a = args(m, rnd)

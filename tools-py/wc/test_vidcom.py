@@ -52,6 +52,9 @@ def state(m, rnd):
     m.sb(v.CLEARED, c([0, 0, 1]))
     m.sw(0xBE, c([0, 1, 1]))
     m.sw(v.WINGMAN, c([-1, 1, 1, rnd.randint(1, 9)]))
+    if m.w(v.WINGMAN) != -1 and m.w(f.SIDE + 2 * m.w(v.WINGMAN)) == 1:
+        m.sw(f.SIDE + 2 * m.w(v.WINGMAN), 0)                # (never an enemy : his options and the 3 taunts would make 8, past
+                                                            #  the tables of 7 options, C3A6 and C2D7)
     m.sb(ai.TARGET, c([-1, 1, 2, rnd.randint(1, 9), rnd.randint(1, 9)]))
     m.sb(v.EVENT, c([-1, -1, -1, 3]))
     m.sw(v.EVENT_ASKED, c([0, 0, 1]))
