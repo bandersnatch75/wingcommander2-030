@@ -698,6 +698,9 @@ def start():
     o = Original(b)
     import radio
     radio.DSEG = o.ds >> 4                                  # (the segment of the far pointers to the texts : the bench's)
+    if test_flight.OTHER:                                   # (the views of its first flight's cockpit : their windows, loop.cockpit)
+        import start_state
+        loop.WINDOWS = start_state.cockpit()[1]
     return o
 
 

@@ -400,7 +400,17 @@ w_create:
 	move.w	#4,O_TYPE(a5,d7.w*2)
 	bra	.f
 .a:	move.w	d6,d0			; no image in memory : another class stands in for it
+	cmp.w	#2,w_campaign		; (SO2 : the kind 41h, its images those of 32h ; else 24h)
+	bne.s	.a1
+	cmp.w	#$41,d6
+	bne.s	.a1
+	moveq	#$32,d0
 	bsr	w_class
+	tst.l	$eb(a0)
+	bne.s	.img
+	moveq	#$24,d6
+	bra.s	.img
+.a1:	bsr	w_class
 	tst.l	$eb(a0)
 	bne.s	.img
 	lea	.stand(pc),a1
@@ -419,8 +429,16 @@ w_create:
 	bne.s	.o2
 	move.b	$7c6e(a5),d0
 .o2:	cmp.w	#$3f,d6
-	bne.s	.own
+	bne.s	.o3
 	move.b	$7c70(a5),d0
+.o3:	cmp.w	#2,w_campaign		; (SO2 : the kinds 40h, 41h of the classes 31h, 32h)
+	bne.s	.own
+	cmp.w	#$40,d6
+	blt.s	.own
+	cmp.w	#$41,d6
+	bgt.s	.own
+	move.w	d6,d0
+	sub.w	#$f,d0
 .own:	move.b	d0,O_CLASS(a5,d7.w)
 	ext.w	d0
 	bsr	w_class
@@ -545,7 +563,15 @@ w_arm:	move.l	$df(a4),d0
 	move.l	a3,a0
 	move.w	d6,d0
 	bra.s	.k1
-.k:	move.b	S_KIND+1(a0),S_CLASS(a0)
+.k:	move.b	S_KIND+1(a0),d1
+	cmp.w	#2,w_campaign		; (SO2 : the kind 40h of the class 31h)
+	bne.s	.k2
+	cmp.b	#$40,d1
+	bne.s	.k2
+	tst.b	S_KIND(a0)
+	bne.s	.k2
+	moveq	#$31,d1
+.k2:	move.b	d1,S_CLASS(a0)
 	lea	10(a0),a0
 .k1:	dbra	d0,.k
 	tst.w	d7
@@ -1148,8 +1174,12 @@ w_fire:	link	a6,#-16
 	bsr	w_class
 	move.l	a0,a4			; record of its class
 	move.w	d5,d0
-	bsr	w_class
-	move.w	$14(a0),d4		; type
+	cmp.w	#2,w_campaign		; (SO2 : the type of the slot's class)
+	bne.s	.k
+	move.l	a4,a0
+	bra.s	.k1
+.k:	bsr	w_class
+.k1:	move.w	$14(a0),d4		; type
 	move.w	d5,d3			; class fired
 	cmp.w	#12,d5
 	bne.s	.a
@@ -1796,16 +1826,25 @@ w_missile_key:
 .f:	rts
 ; d0.w = PC code of G or W (0x6bb7, 0x6c81) : next gun, next missile, if the weapons screen is the one shown.
 w_weapon_key:
-	move.w	d0,d1
+	move.w	d0,-(sp)
 	tst.l	$bd7a(a5)
-	beq.s	.f
+	beq.s	.f0
 	tst.w	G_VIEW(a5)
-	bne.s	.f
+	bne.s	.f0
+	moveq	#3,d0			; (0xd694(0, 1 or 2) : the screen may fail, a random draw each time)
+	bsr	damaged
+	tst.w	d0
+	beq.s	.ok
+	moveq	#0,d0
+	bsr	vc_screen_fails
+.f0:	addq.l	#2,sp
+	rts
+.ok:	PLAY	$608,G_PAN_SCREEN(a5),1,1
+	move.w	(sp)+,d1
 	move.b	$46be(a5),d0
 	ext.w	d0
 	cmp.w	#1,$46a6(a5,d0.w*2)
 	bne.s	.f
-	PLAY	$608,G_PAN_SCREEN(a5),1,1
 	cmp.w	#$22,d1
 	beq	w_next_gun
 	bsr	lk_end
@@ -1845,8 +1884,8 @@ w_destroy:
 	blo.s	.w
 	lsl.w	#8,d1
 .w:	move.w	d1,O_CLOAKED(a5,d7.w*2)
-	cmp.w	#1,w_campaign
-	beq.s	.so
+	tst.w	w_campaign		; (SO1, SO2)
+	bne.s	.so
 	tst.w	G_CHAIN(a5)
 	beq.s	.a
 	bsr.s	.clear
@@ -1860,7 +1899,9 @@ w_destroy:
 .so1:	addq.w	#1,G_CHAIN(a5)
 	tst.b	G_DYING(a5,d7.w)
 	bne.s	.so2
-	cmp.w	#9,O_STATE(a5,d7.w*2)
+	move.w	d7,d0			; (any object : the PC's word, w_state_pc)
+	bsr	w_state_pc
+	cmp.w	#9,d0
 	bne.s	.go
 .so2:	subq.w	#1,G_CHAIN(a5)
 	bra.s	.yes
@@ -1881,10 +1922,10 @@ w_destroy:
 	addq.w	#1,w_depth
 	move.w	d7,d0
 	move.w	d6,d1
-	bsr.s	w_destroyed
+	bsr	w_destroyed
 	subq.w	#1,w_depth
-	cmp.w	#1,w_campaign
-	beq.s	.so3
+	tst.w	w_campaign
+	bne.s	.so3
 	move.w	#1,G_CHAIN(a5)
 	bra.s	.e
 .so3:	subq.w	#1,G_CHAIN(a5)
@@ -1896,15 +1937,60 @@ w_destroy:
 	moveq	#1,d0
 	rts
 
+; d0.w = object i -> d0.w = the PC's word at STATE + 2 i : beyond the 10 ships, other arrays (state68.state_pc_layout) : bytes as
+; the PC's, FUEL's longs (677A) in the 68000's order, the words at 67D5 to 67DB. Keeps the others.
+w_state_pc:
+	cmp.w	#10,d0
+	bhs.s	.b
+	move.w	O_STATE(a5,d0.w*2),d0
+	rts
+.b:	movem.l	d1/a0,-(sp)
+	cmp.w	#20,d0
+	blo.s	.pc
+	cmp.w	#40,d0
+	bhs.s	.c
+	eor.w	#1,d0			; (in FUEL's long : the other half of the 68000's)
+	move.w	O_STATE(a5,d0.w*2),d0
+	bra.s	.f
+.c:	cmp.w	#65,d0
+	bhs.s	.odd
+.pc:	move.w	O_STATE(a5,d0.w*2),d0	; (bytes as the PC's)
+	ror.w	#8,d0
+	bra.s	.f
+.odd:	lea	O_STATE(a5,d0.w*2),a0	; (67D4 on : the words at 67D5 to 67DB in the 68000's order)
+	bsr.s	.byte
+	move.b	d1,d0
+	addq.l	#1,a0
+	bsr.s	.byte
+	lsl.w	#8,d1
+	move.b	d0,d1
+	move.w	d1,d0
+.f:	movem.l	(sp)+,d1/a0
+	rts
+.byte:	move.l	a0,d1			; d1.b = the PC's byte at a0
+	sub.l	a5,d1
+	cmp.w	#$67d5,d1
+	blo.s	.by
+	cmp.w	#$67dc,d1
+	bhi.s	.by
+	btst	#0,d1
+	bne.s	.b1
+	move.b	-1(a0),d1
+	rts
+.b1:	move.b	1(a0),d1
+	rts
+.by:	move.b	(a0),d1
+	rts
+
 ; 0x2e589
 w_destroyed:
 	movem.l	W_REGS,-(sp)
 	move.w	d0,d7
 	move.w	d1,d6
 	cmp.w	#10,d7
-	bhs.s	.a
+	bhs	.a
 	cmp.w	#5,O_SKILL(a5,d7.w*2)	; ace : a second life, then one chance in two each time
-	bne.s	.a
+	bne	.a
 	tst.b	$7166(a5,d7.w)
 	bne.s	.half
 	move.b	#1,$7166(a5,d7.w)
@@ -1912,9 +1998,12 @@ w_destroyed:
 	eor.w	#1,d0
 	move.b	#-25,$715c(a5,d0.w)
 	tst.w	O_SIDE(a5,d7.w*2)
-	bne.s	.l1
+	bne.s	.l0
 	move.w	#$15,$7012(a5,d7.w*2)
-	clr.b	$7080(a5,d7.w)
+	bra.s	.l2
+.l0:	cmp.w	#2,w_campaign		; (SO2 : 0x40d22 written in place, its stage and count cleared for all)
+	bne.s	.l1
+.l2:	clr.b	$7080(a5,d7.w)
 	clr.w	$708a(a5,d7.w*2)
 .l1:	move.b	O_WEAR(a5,d7.w),d0
 	ext.w	d0
@@ -2055,8 +2144,14 @@ w_explode:
 	move.w	d7,d0
 	moveq	#$24,d1
 	cmp.w	#$13,O_W641E(a5,d7.w*2)
-	bne.s	.k
+	bne.s	.k0
 	moveq	#$26,d1			; (a torpedo)
+	bra.s	.k
+.k0:	cmp.w	#2,w_campaign		; (SO2 : a missile 40h becomes an explosion 41h)
+	bne.s	.k
+	cmp.w	#$40,O_W641E(a5,d7.w*2)
+	bne.s	.k
+	moveq	#$41,d1
 .k:	move.b	O_OWNER(a5,d7.w),d2
 	ext.w	d2
 	bsr	w_create
@@ -3043,8 +3138,8 @@ w_systems:
 .s0:	move.w	d7,d0
 	bsr	w_lose_control
 	bne	.less
-	cmp.w	#1,w_campaign		; (SO1 : a hit that finds no stabiliser left does not count)
-	bne	.less
+	tst.w	w_campaign		; (SO1, SO2 : a hit that finds no stabiliser left does not count)
+	beq	.less
 	bra	.l
 .s6:	tst.w	d3
 	bne.s	.l
@@ -3370,8 +3465,8 @@ w_systems_player:
 	moveq	#0,d0
 	bsr	w_lose_control
 	bne.s	.s40
-	cmp.w	#1,w_campaign		; (SO1 : as in w_systems)
-	beq	.l
+	tst.w	w_campaign		; (SO1, SO2 : as in w_systems)
+	bne	.l
 .s40:	subq.w	#1,d5
 	bra	.l
 .s41:	ext.w	d0
@@ -4190,11 +4285,24 @@ w_timers:
 	cmp.w	#$0c,d0
 	beq.s	.rem
 	rts
-.expl:	cmp.w	#$25,O_W641E(a5,d7.w*2)	; great explosion : the whole picture flashes
-	bne.s	.ret
+.expl:	cmp.w	#2,w_campaign		; (SO2's explosion 41h : a flash in its first 6 steps ; the 7th, the areas gone :
+	bne.s	.e1			;  the one the player is in left, 0x43118, and their number 0)
+	cmp.w	#$41,O_W641E(a5,d7.w*2)
+	bne.s	.e1
+	move.w	O_SCRIPT(a5,d7.w*2),d0
+	cmp.w	#6,d0
+	bne.s	.e0
+	bsr	fd_leave
+	clr.w	AR_N(a5)
+	rts
+.e0:	cmp.w	#5,d0
+	bhi	.ret
+	bra.s	.e2
+.e1:	cmp.w	#$25,O_W641E(a5,d7.w*2)	; great explosion : the whole picture flashes
+	bne	.ret
 	cmp.w	#12,O_SCRIPT(a5,d7.w*2)
-	bne.s	.ret
-	cmp.w	#HIDDEN,O_SCREEN_X(a5,d7.w*2)
+	bne	.ret
+.e2:	cmp.w	#HIDDEN,O_SCREEN_X(a5,d7.w*2)
 	beq	.ret
 	clr.w	$adbc(a5)
 	lea	G_FLASH(a5),a0
@@ -4273,7 +4381,12 @@ w_timers:
 	bsr	w_rec
 	move.w	$24(a0),O_SPIN(a5,d7.w*2)
 	cmp.w	#15,d5
+	beq.s	.r40
+	cmp.w	#$40,d5			; (SO2 : its missile 40h too)
 	bne	.r1
+	cmp.w	#2,w_campaign
+	bne	.r1
+.r40:
 	OVEC	O_SPEED,d7,a0
 	lea	O_FRONT-O_SPEED(a0),a1
 	move.l	a0,a2
@@ -4541,5 +4654,5 @@ w_cut:		ds.w	1
 	ifnd	FL_CAMPAIGN
 FL_CAMPAIGN	equ	0
 	endif
-w_campaign:	dc.w	FL_CAMPAIGN	; the campaign's rules : 0 Wing Commander II, 1 Special Operations 1 (flight.CAMPAIGN)
+w_campaign:	dc.w	FL_CAMPAIGN	; the campaign's rules : 0 Wing Commander II, 1 Special Operations 1, 2 Special Operations 2 (flight.CAMPAIGN)
 	section	text

@@ -492,6 +492,29 @@ vc_key:
 	bra	vc_choose
 .f:	rts
 
+; d0.w = screen s : it fails (0x9bce) : its noise, the screen emptied, if it is on (B45E, B472). Destroys d0-d2.
+vc_screen_fails:
+	move.w	d0,-(sp)
+	move.w	d0,d1			; (B45E + 14h s : B472 for screen 1)
+	mulu.w	#$14,d1
+	tst.w	$b45e(a5,d1.l)
+	ble.s	.f
+	moveq	#$17,d1			; (0xc505 : its noise)
+	moveq	#0,d2
+	bsr	rd_switch
+	move.w	(sp),d0			; (0x98c9 : one mode, 0)
+	bsr	rd_slot
+	tst.w	d0
+	beq.s	.z
+	move.w	(sp),d0
+	bsr	rd_blank
+.z:	move.w	(sp),d0
+	clr.b	RD_SLOT_N(a5,d0.w)
+	lsl.w	#3,d0
+	clr.w	RD_SLOT(a5,d0.w)
+.f:	addq.l	#2,sp
+	rts
+
 ; Screen 1 in mode 4 (0xd694) : the screen (damage 3) or the VID-COM (damage 4) fails : its noise, the screen emptied (0x9bce) ;
 ; else the sound 608h, the screen's modes taken off (0xd663 : a face, its talk ended), drawn again (0x9a31), the menu, the
 ; screens (0xd428).
@@ -514,21 +537,8 @@ vc_screen_mode:
 	tst.w	d0
 	beq.s	.ok
 .broken:
-	tst.w	$b472(a5)
-	ble	.f
-	moveq	#1,d0			; (0xc505 : its noise)
-	moveq	#$17,d1
-	moveq	#0,d2
-	bsr	rd_switch
-	moveq	#1,d0			; (0x98c9 : one mode, 0)
-	bsr	rd_slot
-	tst.w	d0
-	beq.s	.z
 	moveq	#1,d0
-	bsr	rd_blank
-.z:	clr.b	RD_SLOT_N+1(a5)
-	clr.w	RD_SLOT+8(a5)
-	rts
+	bra	vc_screen_fails
 .ok:	PLAY	$608,G_PAN_SCREEN+2(a5),1,1
 .pop:	tst.b	RD_SLOT_N+1(a5)
 	ble.s	.d

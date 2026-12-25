@@ -1891,7 +1891,11 @@ a_decide:
 	movem.l	(sp)+,d2/d4
 	cmp.w	A_MAN(a5,d7.w*2),d0
 	bne	a_man
-	rts
+	cmp.w	#2,w_campaign		; (SO2 : 0x40d22 written in place, its stage and count cleared even then)
+	bne.s	.h
+	clr.b	A_STAGE(a5,d7.w)
+	clr.w	A_COUNT(a5,d7.w*2)
+.h:	rts
 .crowd:	moveq	#0,d0			; friends before it on the same target (0x3faac)
 	cmp.w	#5,A_SITUATION(a5,d7.w*2)
 	bne.s	.f
@@ -4033,8 +4037,8 @@ a_follow:
 .b:	move.w	A_SINCE(a5),d0
 	cmp.w	#-1,d0
 	blt.s	.up
-	cmp.w	#1,w_campaign		; (SO1 : no wingman, the others go at once)
-	bne.s	.b1
+	tst.w	w_campaign		; (SO1, SO2 : no wingman, the others go at once)
+	beq.s	.b1
 	cmp.w	G_WINGMAN(a5),d7
 	bne.s	.free
 .b1:	cmp.w	#-1,d0
@@ -5066,7 +5070,12 @@ a_capital:
 .f:	rts
 .mine:	TARGET	d1
 	move.w	d1,A_NEAREST(a5)
-	bsr	a_gone
+	cmp.w	#2,w_campaign		; (SO2 : 0x40736 written in place, the target -1 gives 440A = 1)
+	bne.s	.m1
+	cmp.w	#-1,d1
+	bne.s	.m1
+	move.w	#1,A_NEAREST(a5)
+.m1:	bsr	a_gone
 	beq.s	.a
 	move.w	#15000,d0
 	bsr	a_nearest

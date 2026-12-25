@@ -28,7 +28,7 @@ TABLES = f.Tables.from_exe((bench.ROOT / "orig/gog/WC2.EXE").read_bytes())
 NAME = os.environ.get("BENCH_EXE", "WC2.EXE").upper()
 OTHER = NAME != "WC2.EXE"
 EXE = (bench.ROOT / "orig/gog" / NAME).read_bytes()
-SCRIPT = bench.ROOT / "tools-py/wc/scripts" / ("so1_mission1.txt" if NAME == "SO1.EXE" else "mission1.txt")
+SCRIPT = bench.ROOT / "tools-py/wc/scripts" / {"SO1.EXE": "so1_mission1.txt", "SO2.EXE": "so2_mission1.txt"}.get(NAME, "mission1.txt")
 if OTHER:
     import somap
     _PATH = bench.ROOT / "orig/gog" / NAME
@@ -48,7 +48,8 @@ OVERLAYS = {0x2BA20: 0x30440, 0x40360: 0x419F0, 0x47990: 0x4AB30}       # (file)
 if OTHER:                                                   # (its overlays matching those three, from its own table ; all of them :
     OVL_ALL = {v["file_off"]: v["file_off"] + v["size"] for v in overlays.overlays(EXE)}   #  where SEGMENTS's overlays are)
     OVERLAYS = {v["file_off"]: v["file_off"] + v["size"] for v in overlays.overlays(EXE)
-                if any(v["file_off"] <= X(o) < v["file_off"] + v["size"] for o in OVERLAYS)}
+                if any(v["file_off"] <= X(o + k) < v["file_off"] + v["size"] for o in OVERLAYS for k in (0, 0x40, 0xA00))}
+                                                            # (points inside too : SO2's 0x40360, 0x403a0 map elsewhere)
 RETURN = bench.SEG_BIOS * 16 + 0x400
 SEG_KEYS = 0x56A0                       # code segment of 0x5e67, 0x6246 (jump tables)
 SEGMENTS = ((SEG_KEYS, 0x7000), (0x7E00, 0x8300), (0x8DC0, 0xD770), (0xD770, 0x10150), (0x47990, 0x4AB30))      # code segments whose jump tables are used : begin, end

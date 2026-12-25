@@ -208,6 +208,12 @@ def main():
     import mstart68
     piece("BASE", mstart68.base_piece())
     piece("START", mstart68.start_piece())
+    piece("BASE1", mstart68.base_piece(1))                  # (Special Operations 1's : SO1.EXE's segment in WC2's layout, MODULE.001)
+    piece("START1", mstart68.start_piece(1))
+    piece("BASE2", mstart68.base_piece(2))                  # (Special Operations 2's : SO2.EXE's segment, MODULE.002)
+    piece("START2", mstart68.start_piece(2))
+    import loop
+    piece("SO2VIEWS", loop.so2_views())
     # each cockpit : DATA\CPITnn.DAT, made as if read right after FLIGHT.DAT (its offsets from FLIGHT.DAT's start)
     base, cockpits = len(data), bytearray(mf.COCKPIT_SIZE * 64)
     for ship, (windows, outside, own, flags) in sorted(done.items()):

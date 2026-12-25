@@ -12,12 +12,15 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "build/campaign/data"
-ALL = [f"{s:02d}{m}" for s in range(1, 13) for m in range(4)]
+NAME = os.environ.get("BENCH_EXE", "WC2.EXE").upper()   # (SO1.EXE, SO2.EXE : Special Operations' missions, their states apart)
+SO = {"SO1.EXE": 1, "SO2.EXE": 2}.get(NAME, 0)
+SO1 = SO > 0
+DATA = ROOT / (f"build/campaign/data/so{SO}" if SO1 else "build/campaign/data")
+ALL = [f"{s:02d}{m}" for s in range(1, 6 if SO1 else 13) for m in range(4)]     # (SO1, SO2 : 5 series)
 END = 0xA0000
 REGS = ['ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp', 'sp', 'cs', 'ds', 'es', 'ss', 'ip']
 import overlays as _ov
-OVS = _ov.overlays((ROOT / "orig/gog/WC2.EXE").read_bytes())
+OVS = _ov.overlays((ROOT / "orig/gog" / NAME).read_bytes())
 SETUP = 0x30BA5                                         # (in an overlay : hooked at its stub, setup_at)
 LOOP = 0x7343                                           # (0x728d's loop : its first round)
 
@@ -102,21 +105,41 @@ def ptr(m, a, name, k):
 
 # --- the game's state before a mission, from WC2.EXE ----------------------------------------------------------
 EXE_DGROUP = 0x1B160                                    # (file offset of the data segment)
+EXE_DGROUPS = {"WC2.EXE": 0x1B160, "SO1.EXE": 0x1B290, "SO2.EXE": 0x1AC40}
 MACHINE = ((0xC994, 0x0000AA53, 4), (0xC998, 0x0004D0D3, 4))     # far memory left (0x3b14e, farcoreleft) : GOG's DOSBox, the bench
 
 
 def exe_dgroup(exe, segment=0):
-    """WC2.EXE's data segment as loaded at this segment (its far pointers into the program relocated)."""
+    """WC2.EXE's data segment as loaded at this segment (its far pointers into the program relocated) ; SO1.EXE's : then in WC2's
+    layout (somap.to_wc2)."""
+    so1 = campaign_of(exe)
+    name = ("WC2.EXE", "SO1.EXE", "SO2.EXE")[so1]
+    at = EXE_DGROUPS[name]
     sig, last, pages, nrel, hdr = struct.unpack_from("<5H", exe)
     relo = struct.unpack_from("<H", exe, 0x18)[0]
-    d = bytearray(exe[EXE_DGROUP:EXE_DGROUP + 0x10000])
-    image = EXE_DGROUP - hdr * 16
+    d = bytearray(exe[at:at + 0x10000])
+    image = at - hdr * 16
     for k in range(nrel):
         o, sg = struct.unpack_from("<HH", exe, relo + 4 * k)
         a = sg * 16 + o - image
         if 0 <= a < 0xFFFF:
             struct.pack_into("<H", d, a, (struct.unpack_from("<H", d, a)[0] + segment) & 0xFFFF)
+    if so1:
+        import somap
+        d = bytearray(somap.to_wc2(bytes(d), ROOT / "orig/gog" / name, segment + somap.DGROUPS[name] // 16))   # (its far pointers)
     return d
+
+
+WC2_EXE = (ROOT / "orig/gog/WC2.EXE").read_bytes()
+_EXES = {n: (ROOT / "orig/gog" / n).read_bytes()[:0x1A00 + 0x20000] for n in ("SO1.EXE", "SO2.EXE")}
+
+
+def campaign_of(exe):
+    """0 WC2.EXE, 1 SO1.EXE, 2 SO2.EXE (by its first bytes)"""
+    for k, n in ((1, "SO1.EXE"), (2, "SO2.EXE")):
+        if exe[:0x1A00 + 0x20000] == _EXES[n]:
+            return k
+    return 0
 
 
 def view_vectors(m):
@@ -136,6 +159,24 @@ def view_vectors(m):
 
 
 GAMEFLOW = 0xE56A                                       # (CF98 : the gameflow's variables from 50h on, in the near heap)
+
+
+def gameflow_of(d):
+    """The gameflow's 64 bytes of a data segment, where its CF98 points (SO2's near heap lies 8 bytes lower than its stack's shift
+    puts it in WC2's layout : E562)."""
+    at = int.from_bytes(d[0xCF98:0xCF9A], "little")
+    return bytes(d[at:at + 64])
+
+
+def gameflow_moved(d, mine):
+    """d (a bytearray) with its gameflow's table at GAMEFLOW as the model's : CF98 = GAMEFLOW ; where it was, mine's bytes."""
+    at = int.from_bytes(d[0xCF98:0xCF9A], "little")
+    if at != GAMEFLOW:
+        t = bytes(d[at:at + 64])
+        d[at:at + 64] = mine[at:at + 64]
+        d[GAMEFLOW:GAMEFLOW + 64] = t
+        d[0xCF98:0xCF9A] = GAMEFLOW.to_bytes(2, "little")
+    return d
 STARS = 0xE366                                          # (C6E2 : STARS.0nn block 0, the series' planets, in the near heap)
 
 
@@ -143,6 +184,9 @@ def base(exe, segment=0, origin=False):
     """What game_state makes that is the same for every mission (make_flight.py : FLIGHT.DAT's BASE, in the 68000's order)."""
     m = Mem(bytes(exe_dgroup(exe, segment)))
     m.sw(0x00BC, 1 if origin else 0)
+    if campaign_of(exe):                                # (SO1, SO2 : the campaign C9AE ; a new pilot a colonel : 4687, 0x36f58 ; CAMP's
+        m.sw(0xC9AE, campaign_of(exe))                  #  pilot's own in the campaign's flights : flycamp.i camp_start)
+        m.sw(0x4687, 5)
     view_vectors(m)
     for a, v, n in MACHINE:
         m.d[a:a + n] = v.to_bytes(n, "little")
@@ -150,7 +194,7 @@ def base(exe, segment=0, origin=False):
     m.sw(0xD0FF, 1)                                     # (0x1295c : the mouse's cursor, the menus' arrow ; 2 once the flight uses it)
     m.sw(0xB3CE, 0x13F)                                 # (0x57b30 : the whole screen, 320 x 200)
     m.sw(0xB3D0, 0xC7)
-    b = ms.block("stars.00" + str(m.w(0xC9AE)), 0)
+    b = ms.block("stars.000", 0)                        # (SO1 too : it has no STARS.001)
     m.d[STARS:STARS + len(b)] = b
     m.sw(0xC6E2, STARS)
     m.sw(0xCF98, GAMEFLOW)
@@ -162,6 +206,7 @@ def game_state(exe, series, mission, gameflow, seed=0x87654321, segment=0, origi
     axes, the stars' file, the screen's window, the far memory left ; the radio silent : base), the gameflow's table (bytes from var 50h
     on) and the mission. origin : the "Origin" argument (00BC, the bench's : its debug keys and logs ; never for the player)."""
     m = base(exe, segment, origin)
+    f.CAMPAIGN = campaign_of(exe)                       # (the executable's rules for what follows : SO2's weapons' classes)
     m.d[GAMEFLOW:GAMEFLOW + len(gameflow)] = gameflow
     m.sw(0x467F, series)
     m.sw(0x4681, mission)

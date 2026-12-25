@@ -109,6 +109,20 @@ def data_pieces(other):
 DGROUPS = {"WC2.EXE": 0x19760, "SO1.EXE": 0x19890, "SO2.EXE": 0x19240}     # (file, past the header 1A00h)
 
 
+KNOWN = {"SO1.EXE": ((0x8854, 0x88E4, -282),), "SO2.EXE": ((0x8854, 0x88E4, 394), (0x1401, 0x427E, 192), (0xC9B0, 0xCC88, 358), (0x1170, 0x1229, 76))}          # pieces checked by hand (WC2 from, to, shift) : the mission start's tables of
+                                                            #  objects.vga (mstart 0x88ac, 0x8854 : the strings before them mislead difflib)
+                                                            #  ; SO2's records of the classes (0x14bc, 0xf3 bytes each, zeros in the file :
+                                                            #  code points into them paired with other variables ; the BSS from C9B0 : 0x48e4b's
+                                                            #  timers C9B2, C9DA ; the views' mirrors 0x1170 : SO2 puts a new table of 3Eh bytes
+                                                            #  in front of it)
+
+
+def stack_shift(other):
+    """WC2's stack segment (its offset in DGROUP, from the header's SS) and the other's shift there."""
+    at = lambda path: int.from_bytes(Path(path).read_bytes()[0xE:0x10], "little") * 16 - DGROUPS[Path(path).name.upper()]
+    return at(WC2), at(other) - at(WC2)
+
+
 @lru_cache(None)
 def shifts(other):
     """WC2's DGROUP offset -> the other's shift (numpy, 64 K) and 'sure' (1 : by the bytes or a code point) : the code's
@@ -161,6 +175,16 @@ def shifts(other):
             if a1 - a0 >= 8 and (agree or nz >= (a1 - a0) // 2 and nz >= 6):     # (zeros : only where the code agrees)
                 shift[a0:a1] = d
                 sure[a0:a1] = 1
+    for a0, a1, d in KNOWN.get(Path(other).name.upper(), ()):
+        shift[a0:a1] = d
+        sure[a0:a1] = 1
+    top, high = stack_shift(other)                        # (the stack segment, past the BSS : not data ; the file's bytes there are
+    keep = np.zeros(0x10000, bool)                        #  the overlays', matched by chance : its own shift, but the code's points)
+    for p, sh in pts:
+        if p >= top:
+            keep[p:p + size[p]] = True
+    shift[top:][~keep[top:]] = high
+    sure[top:][~keep[top:]] = 0
     dst = np.arange(0x10000) + shift                      # (two of WC2's bytes on one of the other's : the sure one keeps it,
     order = np.lexsort((-sure, dst))                      #  the others unmapped (2) ; a reordered BSS keeps its own places)
     d_sorted = dst[order]
@@ -208,6 +232,7 @@ POINTERS = ((0xA328,)       # WC2's words that hold a DGROUP offset (translated 
             + (0xCF98,)                                       # (the gameflow's variables, mission.py 0x30b38)
             + (0x44C9,)                                       # (the area the player is in : fields.FIELD)
             + (0xB22,)                                        # (the view's window, loop.cockpit)
+            + (0x8F3,)                                        # (a text's buffer : jumps.jump_key's "wait for", autopilot)
             + tuple(a + 26 * k for k in range(8) for a in (0x44F5, 0x44F7))   # (the navigation points' names)
             + tuple(0xB346 + 8 * k for k in range(8)))        # (the cockpit's number fields : their text's descriptor)
 FAR = (tuple(0x14BC + 0xF3 * c + 0x2E for c in range(48))      # far pointers (offset, segment) : translated when their segment
@@ -216,9 +241,29 @@ FAR = (tuple(0x14BC + 0xF3 * c + 0x2E for c in range(48))      # far pointers (o
                                                                 #  screens' fields' texts)
 
 
+TABLES = (0x8854, 0x88AC, 0x8914, 0x893C, 0x897C)    # the mission start's tables of 8 bytes (where, far name, block ; 0 : the end :
+                                                    #  mstart.load_table 0x399f0) : their where and their far name translated
+
+
+def _tables(d):
+    out = []
+    for t in TABLES:
+        while int(d[t]) | int(d[t + 1]) << 8:
+            out.append(t)
+            t += 8
+    return out
+
+
+STACK_POINTERS = (0xCF98,)                                  # (pointers into the stack segment : the gameflow's table, mstart.GAMEFLOW)
+
+
 def _near(seg):
     """the WC2 offsets of the words holding a DGROUP offset, in the data d (WC2's layout), seg : the data segment's"""
-    return lambda d: list(POINTERS) + [p for p in FAR if seg is not None and (int(d[p + 2]) | int(d[p + 3]) << 8) == seg]
+    def f(d):
+        t = _tables(d)
+        far = list(FAR) + [a + 2 for a in t]
+        return list(POINTERS) + t + [p for p in far if seg is not None and (int(d[p + 2]) | int(d[p + 3]) << 8) == seg]
+    return f
 
 
 def to_wc2(dg, other, seg=None):
@@ -231,7 +276,8 @@ def to_wc2(dg, other, seg=None):
     out[ok] = np.frombuffer(bytes(dg), np.uint8)[src[ok]]
     for p in _near(seg)(out):
         v = int(out[p]) | int(out[p + 1]) << 8
-        if v:
+        if v and (back(v, other) < stack_shift(other)[0] or p in STACK_POINTERS):   # (a value into the stack segment : not a
+                                                                                    #  pointer, a made-up one ; but those)
             v = back(v, other)
             out[p], out[p + 1] = v & 0xFF, v >> 8 & 0xFF
     return out.tobytes()
@@ -247,7 +293,8 @@ def to_other(dg2, base, other, seg=None):
     out[dst[ok]] = np.frombuffer(bytes(dg2), np.uint8)[ok]
     for p in _near(seg)(bytes(dg2)):
         v = bytes(dg2)[p] | bytes(dg2)[p + 1] << 8
-        if v:
+        if v and (v < stack_shift(other)[0] or p in STACK_POINTERS):   # (a value into the stack segment : not a pointer, a
+                                                                        #  made-up one ; but those)
             q = p + int(shift[p])
             v = data(v, other)[0]
             out[q], out[q + 1] = v & 0xFF, v >> 8 & 0xFF

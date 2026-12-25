@@ -7,7 +7,7 @@
 ; Space (guns), Return (missile), G (next gun), W (next missile ; both on the weapons screen of the cockpit),
 ; F1 front, F2 left, F3 right, F4 rear, F5 chase (again : slow), F6 the wing, F7 the target, F9 the next ship (views.i),
 ; T (target screen, then next target), L (target kept), N (navigation screen, then next
-; point), P (pause : "GAME PAUSED", a key goes on ; Ctrl+P : no box), Esc (desktop) ; joystick or joypad : stick, button (A) : guns, B : missile.
+; point), P (pause : "GAME PAUSED", a key goes on ; Ctrl+P : no box), Ctrl+I, Ctrl+K (cheats : invulnerable, the target destroyed), Esc (desktop) ; joystick or joypad : stick, button (A) : guns, B : missile.
 ; -DCAMP_CHILD : a mission of the campaign (flycamp.i, tools-py/make_missions.py) : Esc : left, F10 : as if carried out.
 ; Logic : 15 steps/s (the original's : 4 ticks of 60 Hz), timed by clock50 ; each step computes what the drawing reads
 ; (image_step) ; one image drawn after the steps due, as many as the machine can.
@@ -175,7 +175,15 @@ main:
 	rts
 .ttok:
 	ifd	CAMP_CHILD
-	lea	camp_state,a5		; (WC2.EXE's segment first : the factors' tree, flight_factors_ready ; then the start, camp_mstart)
+	cmp.w	#1,w_campaign		; (Special Operations 1 : SO1.EXE's segment, MODULE.001 : BASE1, START1)
+	bne.s	.c2
+	move.l	pp_tab+P_BASE1,pp_tab+P_BASE
+	move.l	pp_tab+P_START1,pp_tab+P_START
+.c2:	cmp.w	#2,w_campaign		; (Special Operations 2 : BASE2, START2)
+	bne.s	.c0
+	move.l	pp_tab+P_BASE2,pp_tab+P_BASE
+	move.l	pp_tab+P_START2,pp_tab+P_START
+.c0:	lea	camp_state,a5		; (WC2.EXE's segment first : the factors' tree, flight_factors_ready ; then the start, camp_mstart)
 	move.l	pp_tab+P_BASE,a0
 	move.l	a5,a1
 	move.w	#$10000/4-1,d0
@@ -192,6 +200,8 @@ main:
 	move.l	pp_tab+P_FLAMES,flames_data
 	move.l	pp_base,rd_base
 	move.l	pp_tab+P_MISSION,ms_data
+	st	loop_cheats		; (Ctrl+I, Ctrl+K : loop.i)
+	move.l	pp_tab+P_SO2VIEWS,so2_views
 	move.l	pp_tab+P_RADIO,rd_table
 	ifd	CAMP_CHILD
 	ifnd	MSTART_TEST
@@ -414,6 +424,37 @@ EVENT_SECTOR	equ	1
 	blo.s	.ltr
 	move.w	d1,$3f8.w
 	move.w	G_STEPS(a5),$3fa.w
+	endc
+	ifd	CHEAT_DEMO		; (-DCHEAT_DEMO=n : Ctrl+I at the step n, Ctrl+K (the target : ship 1 if none) 30 steps later ;
+	addq.w	#1,cheat_steps		;  $3e0 : C0, then the target, its state, the steps)
+	move.w	SHIFTS(a5),-(sp)
+	move.w	#EJ_CTRL,SHIFTS(a5)
+	cmp.w	#CHEAT_DEMO,cheat_steps
+	bne.s	.chk
+	bsr	cheat_invulnerable
+.chk:	cmp.w	#CHEAT_DEMO+30,cheat_steps
+	bne.s	.chx
+	tst.b	O_TARGET(a5)
+	bgt.s	.cht
+	move.b	#1,O_TARGET(a5)
+.cht:	move.b	O_TARGET(a5),d0
+	ext.w	d0
+	move.w	d0,$3e8.w
+	move.w	O_TYPE(a5,d0.w*2),$3ea.w
+	move.w	O_SIDE(a5,d0.w*2),$3ec.w
+	move.w	O_STATE(a5,d0.w*2),$3ee.w
+	bsr	cheat_kill
+	move.b	O_TARGET(a5),d0
+	ext.w	d0
+	move.w	O_STATE(a5,d0.w*2),$3f0.w
+.chx:	move.w	(sp)+,SHIFTS(a5)
+	move.w	G_MORTAL(a5),$3e0.w
+	move.b	O_TARGET(a5),d0
+	ext.w	d0
+	move.w	d0,$3e2.w
+	bmi.s	.chs
+	move.w	O_STATE(a5,d0.w*2),$3e4.w
+.chs:	move.w	cheat_steps,$3e6.w
 	endc
 	ifd	EJECT_DEMO		; (-DEJECT_DEMO=n : ship 3 brought 300 ahead of the player, its pilot able to eject, destroyed at the step n)
 	addq.w	#1,eject_steps
@@ -1709,6 +1750,9 @@ event_put:	ds.w	1
 dead:		ds.w	1		; steps since the player's death
 	ifd	EJECT_DEMO
 eject_steps:	ds.w	1
+	endc
+	ifd	CHEAT_DEMO
+cheat_steps:	ds.w	1
 	endc
 	ifd	DEATH_DEMO
 death_steps:	ds.w	1

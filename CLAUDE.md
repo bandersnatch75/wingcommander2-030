@@ -95,6 +95,10 @@ explain the choices to the owner in French.
   instruction at step n ; `-DMEM_START` (with `-DMEM_LEFT`) : the memory free as FLIGHT starts.
 - **The pause** (P : "GAME PAUSED" in a box, a key or a click goes on ; Ctrl+P : no box) : `fl_pause` (fly.s), model `pause.py check` ;
   `scripts/pause_test.sh [PROG]` (`CTRL=1`, a TT : `MACHINE=tt KEY_WAIT=12 ... FIGHT8.PRG`).
+- **Cheats** (ours, as Wing Commander 030's ; `loop_cheats`, set by fly.s only, never in LOOPT) : Ctrl+I the player invulnerable or not (the
+  original's own switch `C0`, G_MORTAL), Ctrl+K the target destroyed (another side's ship, not dying : `w_destroy` by the player, its skill
+  cleared first) ; a message on screen 1 (`cheat_say` : W[8F3]'s buffer, `j_say`). `MAIN_SRC=fly.s scripts/variant.sh CHEATD -DFIGHT=1
+  -DCHEAT_DEMO=40 -DNO_SOUND=1` : Ctrl+I at step 40, Ctrl+K 30 steps later, traced at `$3e0`.
 - **The views from outside** (F5 chase, again : slow ; F6 the wing, the whole screen : P_VIEWS record 5, TL_ROWS 25 ; F7 the target ; F8 the missile
   camera on or off : a missile fired is followed, view 7 ; F9 the next ship) : `views.py` (+ `loop.change_view(view, seen)`, `loop.camera`,
   `weapons.missile_key`), `test_views.py [N [SEED [FUNCTION]]]` (~1 min for 60 ; `STATE=lock` : a ship with missiles, F8 and Return in its flight ;
@@ -231,14 +235,17 @@ explain the choices to the owner in French.
   **The player's names** (`cm_names`, 60h bytes as DS:4629, just in front of `cm_vars`) : put by `cm_flow` into 4629 and into the copies the scenes' texts read
   (9670, 9658, 9640 : codes 89h, 85h, 86h of 0x4c5b1 ; the dump holds "CALLSIGN" there) ; FSCENE takes them from in front of CAMP's variables, FLIGHT (`camp_start`)
   into the flight's 4629 and 4668 (the radio's $C, $N, $R).
-  Left out : Special Operations (started : docs/analysis.md "Special Operations 1" ; `BENCH_EXE=SO1.EXE` bench.py, `tools-py/wc/scripts/so1_mission1.txt` ;
+  Special Operations 1 and 2 (docs/analysis.md "Special Operations 1" ; `BENCH_EXE=SO1.EXE` bench.py, `tools-py/wc/scripts/so1_mission1.txt` ;
   `tools-py/wc/somap.py func|data ADR` : WC2's addresses -> SO1's, `-2` SO2's ; `somap.py diff` : the functions whose code differs ; `CAMPAIGN=1` for make_scene.py -1, scene.sh, test_scenevm.py, scene68_test.sh,
   campaign.sh : SO1's introduction and menus in CAMP, `-DCM_CAMPAIGN=1`, SO1's texts `CAMPAIGN=1 make_cmtext.py` -> cmtext1.i, `DATA\TEXTS1.DAT` ;
   its transfer of a WC2 pilot : `scripts/so1_transfer_test.sh`, `tools-py/wc/so1_transfer.py` ; `DECOMP_EXE=orig/gog/SO1.EXE decomp.py ADR` ; `somap.py show ADR` : the code's
   changes of a function, constants and variables included ; `BENCH_EXE=SO1.EXE test_flight.py` : the WC2 models against SO1.EXE, the data in WC2's layout : `somap.to_wc2` ; the same for test_loop, test_weapons,
   test_ai, test_eject, test_lock, test_views, test_instruments, test_mission, test_jumps : docs/analysis.md "The flight's tests on SO1.EXE" ; SO1's real changes in the models
   behind `flight.CAMPAIGN == 1`, in the 68030 behind `w_campaign` = 1 (weapons.i ; its start `-DFL_CAMPAIGN=n` ; `CAMPAIGN=1 scripts/loop68_test.sh`) ; a word holding a DGROUP offset : `somap.POINTERS` / `FAR` ; an offset given as an argument : `test_flight.WORK` ; writing a state :
-  `Original.put`, a variable's address : `Original.dsa` ; SO1's start states : `build/data/so1` (data of the copy) ; `TRACE_BLOCKS=1` : a call that does not return).
+  `Original.put`, a variable's address : `Original.dsa` ; SO1's start states : `build/data/so1` (data of the copy) ; SO1's missions in the campaign : `BENCH_EXE=SO1.EXE mstart.py capture`, `test_mstart.py`, `scripts/mstart68_test.sh 99`, FLIGHT.DAT's BASE1 / START1, PCSHIP.V15, the campaign in the mission word's top bits (docs/analysis.md "SO1's flights in the campaign") ; `TRACE_BLOCKS=1` : a call that does not return).
+  **Special Operations 2** : the same with `BENCH_EXE=SO2.EXE`, `CAMPAIGN=2` (`-DCM_CAMPAIGN=2`, `-DFL_CAMPAIGN=2`, `w_campaign` = 2 ; SO1's rules too : models
+  `flight.CAMPAIGN >= 1`, SO2's own `== 2`), its states `build/data/so2`, missions `build/campaign/data/so2`, FLIGHT.DAT's BASE2, START2, SO2VIEWS, PCSHIP.V41
+  (CPIT41.DAT), `scripts/so_menus_test.sh` ; docs/analysis.md "Special Operations 2".
 - **The installer** (`src/install.i`, docs/decisions.md 2026-12-23 : the player's copy converted on the Falcon, as WC1's `convert.i`) : CAMP.PRG's first start
   (`src/campinst.i`, falcon.i's pre_video, TOS text) makes what is missing from WC2.EXE, SO1.EXE, SO2.EXE and GAMEDAT\ next to it : `DATA\TEXTS.DAT`, `DATA\MUSIC.DAT`
   (`make_music.py`'s music.bin ; `in_load`, `in_block` : a file read whole, its blocks, LZW by gamedat.i's gd_lzw) ; CAMP, FLIGHT and FSCENE

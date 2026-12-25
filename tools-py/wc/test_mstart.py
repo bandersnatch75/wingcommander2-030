@@ -32,8 +32,8 @@ def relevant():
     the fields of state68's map (the 68030's)."""
     import state68
     r = np.zeros(0x10000, bool)
-    for n in mstart.ALL:
-        p = mstart.DATA / n / "inputs.npy"
+    for n in [f"{s:02d}{m}" for s in range(1, 13) for m in range(4)]:
+        p = mstart.ROOT / "build/campaign/data" / n / "inputs.npy"           # (WC2's, also for SO1)
         if p.exists():
             r |= np.load(p)
     for a, n, size in state68.MAP:
@@ -57,18 +57,23 @@ def unfake(got, mine):
     return got, mine
 
 
-EXE = (mstart.ROOT / "orig/gog/WC2.EXE").read_bytes()
+EXE = (mstart.ROOT / "orig/gog" / mstart.NAME).read_bytes()
 
 
 def case(name):
     z = mstart.load(name)
     pre, want = (mstart.dgroup(z[k], z["base"]) for k in ("pre", "loop"))
+    if mstart.SO1:                                      # (SO1's data segment in WC2's layout ; its far pointers' segment : the bench's)
+        import somap
+        import bench
+        seg = int(z["base"]) + bench.DGROUP
+        pre, want = (np.frombuffer(somap.to_wc2(x.tobytes(), mstart.ROOT / "orig/gog" / mstart.NAME, seg), np.uint8) for x in (pre, want))
     if os.environ.get("PRE"):
         m = mstart.Mem(pre.tobytes())
     else:
         p = pre.tobytes()
-        seg = (int.from_bytes(p[0x27E8:0x27EA], "little") - int.from_bytes(EXE[mstart.EXE_DGROUP + 0x27E8:][:2], "little")) & 0xFFFF
-        m = mstart.game_state(EXE, *struct.unpack_from("<HH", p, 0x467F), p[mstart.GAMEFLOW:mstart.GAMEFLOW + 64],
+        seg = (int.from_bytes(p[0x27E8:0x27EA], "little") - int.from_bytes(mstart.exe_dgroup(EXE)[0x27E8:][:2], "little")) & 0xFFFF
+        m = mstart.game_state(EXE, *struct.unpack_from("<HH", p, 0x467F), mstart.gameflow_of(p),
                               struct.unpack_from("<I", p, f.RANDOM3)[0], seg, origin=True)
     mstart.FAKED.clear()
     mstart.NEAR_FAKED.clear()
@@ -78,7 +83,7 @@ def case(name):
         return name, f"not modelled : {e}", []
     except Exception:
         return name, traceback.format_exc(), []
-    got, mine = unfake(want.tobytes(), bytes(m.d))
+    got, mine = unfake(bytes(mstart.gameflow_moved(bytearray(want.tobytes()), m.d)), bytes(m.d))
     got, mine = np.frombuffer(got, np.uint8), np.frombuffer(mine, np.uint8)
     sp = int(z["loop_regs"][mstart.REGS.index("sp")])
     gap = got != mine

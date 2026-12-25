@@ -143,6 +143,8 @@ VMAX_PC = sum(1 << (j - 10) for j in range(10, 0x43) if pc_order(0x7030 + 2 * j)
 assert VMAX_PC == 0x3E007FE007C00, f"weapons.i .slow1 : the mask is now {VMAX_PC:#x}"
 
 
+
+
 def convert(d, fields=MAP):
     """Data segment (bytes) : little-endian <-> 68000 order (its own inverse)."""
     out, seen = bytearray(d), set()
@@ -169,3 +171,18 @@ if __name__ == "__main__":
     d = f.Tables.from_exe((Path(__file__).resolve().parents[2] / "orig/gog/WC2.EXE").read_bytes()).d
     assert convert(convert(d)) == d
     print(len(MAP), "fields,", sum(n * s for _, n, s in MAP), "bytes swapped")
+
+
+def state_pc_layout():
+    """Where the PC's bytes of STATE + 2 i (i 10 to 69, beyond its 10 words) are in the 68030's state : weapons.i w_state_pc's cases
+    (the bytes of 6766 to 6779 and 67A2 to 67D4 as they are ; FUEL's longs, 677A, in the 68000's order ; the words at 67D5, 67D7,
+    67D9, 67DB too)."""
+    d = bytearray(range(256)) * 256
+    c = convert(bytes(d))
+    w = {a: next(x for x in range(a - 3, a + 4) if c[x] == d[a] and d[x] != d[a] or x == a and c[x] == d[a]) for a in range(0x6766, 0x67DE)}
+    fuel = {0x677A + 4 * k + o: 0x677A + 4 * k + 3 - o for k in range(10) for o in range(4)}
+    odd = {a: a + 1 if a % 2 else a - 1 for a in range(0x67D5, 0x67DD)}
+    return all(w[a] == fuel.get(a, odd.get(a, a)) for a in w)
+
+
+assert state_pc_layout(), "weapons.i w_state_pc : the layout beyond STATE changed"

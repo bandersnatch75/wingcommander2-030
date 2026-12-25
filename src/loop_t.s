@@ -43,6 +43,8 @@ main:
 	move.l	a0,rd_table
 	lea	mission,a0		; the mission's files (MISSION_MAX bytes : make_fly.mission_data)
 	move.l	a0,ms_data
+	lea	MISSION_MAX-64(a0),a1	; (in its last 64 bytes : SO2's views, test_loop68.mission_block)
+	move.l	a1,so2_views
 	move.l	#MISSION_MAX,d0
 	bsr	read
 .case:	lea	op,a0
@@ -254,7 +256,7 @@ FLAMES_MAX	equ	32768		; (the fighters' tables : 17.5 KB at the start, 28 KB in m
 tables:	ds.b	FLAMES_MAX
 RADIO_MAX	equ	65536
 radio:	ds.b	RADIO_MAX
-MISSION_MAX	equ	16384
+MISSION_MAX	equ	32768
 mission:	ds.b	MISSION_MAX
 op:	ds.w	1
 number:	ds.w	1

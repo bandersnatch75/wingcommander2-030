@@ -873,6 +873,9 @@ def decide(m, i, s):
         n = 46 if s == 5 else 18
     if m.w(MANOEUVRE + k) != n:
         manoeuvre(m, i, n)
+    elif f.CAMPAIGN == 2:                               # (SO2 : 0x40d22 written in place, its stage and count cleared even then)
+        m.sb(STAGE + i, 0)
+        m.sw(COUNT + k, 0)
 
 
 def crowd(m, i):
@@ -1911,7 +1914,7 @@ def follow(m, i):
             n = m.w(SINCE)
             if n < -1:
                 m.sw(SINCE, n + 1)
-            elif f.CAMPAIGN == 1 and not wing:          # (SO1 : no wingman, the others at once)
+            elif f.CAMPAIGN >= 1 and not wing:          # (SO1, SO2 : no wingman, the others at once)
                 patience(m, i)
             elif n > -1:
                 m.sw(SINCE, n - 1)
@@ -2520,8 +2523,8 @@ def capital(m, i):
             gunboat(m, i)
         elif 0x34 <= what <= 0x3A:
             big(m, i)
-    else:
-        m.sw(NEAREST, m.b(TARGET + i))
+    else:                                               # (SO2 : 0x40736 written in place, the target -1 gives 440A = 1)
+        m.sw(NEAREST, 1 if f.CAMPAIGN == 2 and m.b(TARGET + i) == -1 else m.b(TARGET + i))
         if gone(m, m.b(TARGET + i)):
             nearest(m, i, 15000)
         if m.w(HELD + k) == 16:

@@ -922,6 +922,55 @@ scripts/loop68_test.sh` (0 gap).
   - *Left* : test_jumps "player jump (original)" (0x308e0) under SO1 : the bench enters an overlay with a segment that makes a near
     call wrap (cs 4080 for file 0x435bc) : the bench's, not SO1's ; test_mission : two of mission 2-1's sector centres where the
     original enters no sector within 300 images.
+- **SO1's flights in the campaign** (2026-12-25) : the bench plays series 1 to 5 (`Origin sS mM`, 20 missions ; series 0 and 6 on : no
+  flight). **The mission start** : `BENCH_EXE=SO1.EXE mstart.py capture` (`build/campaign/data/so1/SSM`, data of the copy), `test_mstart.py` :
+  0 gap for the 20. `mstart.game_state` with SO1.EXE : its data segment in WC2's layout (`exe_dgroup` : `somap.to_wc2`), C9AE = 1 and a new
+  pilot's rank 5 (4687 : `mstart.base`) ; STARS.000 for both (SO1 has no STARS.001 : it reads STARS.000) ; MODULE.001, PLANETS.V01,
+  ALTSHIPS.001 by C9AE. The map needed : the mission start's tables of 8 bytes (`somap.TABLES` : 0x399f0's where and far name translated)
+  and a piece checked by hand (`somap.KNOWN` : the objects.vga tables at 8854h, shift -282 ; difflib took the strings before them for -254).
+  **A new cockpit** : PCSHIP.V15 (the player's ship of missions 2-3, 3-0, 3-1, 4-0 to 4-2 : torpedoes) : `mstart68.COCKPITS` and the installer's
+  `IN_COCKPITS` 16, `DATA\CPIT15.DAT`. **On the Falcon** : FLIGHT.DAT holds `BASE1` and `START1` (SO1.EXE's segment, MODULE.001) ; the
+  mission table's ALTSHIPS.00n block k at 16n + k (`make_fly.ALT_STRIDE`, `ms_own_file` by `w_campaign`) ; CAMP (`-DCM_CAMPAIGN=1`) puts the
+  campaign in the mission word's top 4 bits, FLIGHT (`camp_args`) sets `w_campaign` and takes BASE1, START1 ; `BENCH_EXE=SO1.EXE
+  scripts/mstart68_test.sh 99` : 0 gap for the 20 (WC2 : 100, 48 at 0). **The installer** makes them : `in_base_so1` (SO1.EXE's segment through
+  `it_so1map`'s 340 runs, the inverse built in memory for the pointers : `it_so1near`, `it_so1tab`, `it_so1far`, `make_insttab.so1_map`),
+  `in_start` with MODULE.001, ALTSHIPS.001 ; `scripts/install_test.sh` : all identical. `CAMPAIGN=1 MISSIONS="010 011" scripts/campaign.sh -t
+  tools-py/wc/scripts/campaign2.txt NAME` : SO1's new game, its missions flown by FLIGHT (`AUTO=3000`, a picture at VBL 7000 : mission 1-0's
+  flight). Left : SO1's texts `DATA\TEXTS1.DAT` made by Python (not by the installer yet).
+- **Special Operations 2** (2026-12-25, the same process as SO1's ; SO2 holds SO1's changes : models `flight.CAMPAIGN >= 1` for those,
+  `== 2` for SO2's own ; 68030 `tst.w w_campaign` / `cmp.w #2,w_campaign`). Its data segment : DGROUP 1924h, file 0x19240 + 0x1A00 ;
+  `somap.py -2` ; a 14-byte break at WC2 C9B0 (shift 372 before, 358 from there) ; the stack segment's shift +1280 (`somap.stack_shift`),
+  and the gameflow's table W[CF98] = EA62h, 8 bytes lower than that shift puts it (`somap.STACK_POINTERS` : CF98 translated whatever its
+  value ; `mstart.gameflow_of`, `gameflow_moved` : the table read where CF98 points). 0x8F3 (a text's buffer : the "wait for" of key J) is
+  a pointer too (`somap.POINTERS` ; SO1 also, never met before). The introduction, menus and transfer : `CAMPAIGN=2` as SO1's
+  (`scripts/so_menus_test.sh`, `tools-py/wc/so_menus.py` ; the transfer reads SAVEGAME.SO1's pilots, else SAVEGAME.WC2's, 0x36e89).
+  - *Real changes of SO2 in the flight* (modelled, then in the 68030) : the kinds 40h (a missile) and 41h (its explosion) of the classes 31h
+    and 32h (`weapons.create`, `arm` 0x2bf24 : a slot of kind 40h has the class 31h ; `fire` takes the type of the slot's class ; `explode`
+    : a missile 40h becomes an explosion 41h ; `life_explosion` : 41h flashes in its first 6 steps and at the 7th the areas are gone,
+    0x43118 and their number 0 ; `life_missile` : 40h's engine as 15's) ; the ace's second life clears the stage and count of every ship
+    (0x40d22 written in place) ; `ai.capital` : the target -1 gives 440A = 1 (0x40736 in place) ; `ai.decide` : the stage and count cleared
+    even when the manoeuvre stays ; the scenery's dust spread `(random(d & ~1) - d) / 2` (loop.i `so2_spread`) ; the views of SHIP.V48
+    (file 30h : its own fourth part of the views' images, 3Eh bytes at SO2's 0x117E : `loop.so2_views`, FLIGHT.DAT's piece `SO2VIEWS`,
+    `so2_views` in loop.i ship_view) and V49 (31h : no turn) ; key J (0x30a37) : the player's class of file 29h (PCSHIP.V41's ship)
+    may always jump. A fix of the port found on the way, WC2 too : G and W (0xd694) draw random3 through the screen's damage (0x9b97(3))
+    before anything, and the screen may fail (`vidcom.screen_fails` 0x9bce ; 68030 `vc_screen_fails`).
+  - *The tests on SO2.EXE* : test_weapons, test_ai, test_eject, test_lock (state "lock" : SO2's `Origin s3 m1`, PCSHIP.V41),
+    test_views, test_instruments : 0 gap. test_ai needed made-up states closer to SO2's missions (only 4 sectors : `real_sector` ; a carrier's
+    fighters with an INTELSHP file ; the gameflow words on the stack trashed by deep calls : 441E = -1). Left : test_mission "enter
+    (start) (original)" : sector 1 of the start state runs a mission script in SO2's VM (0x4e8xx) that loops in the bench (scripts : not
+    in this model) ; the journeys in mission 1's places, as SO1's ; test_jumps "(original)" : the bench's (an overlay error ; the whole
+    test_jumps on SO2 hangs there : run it function by function). Left too : test_jumps "key J" 3 gaps in 54 (the original does not
+    turn to the view from outside : B24, B16 kept) and "player jump" 6 in 58 (the jump's end, 10B3, 53AE, 56F6) ; WC2's own "key J" has
+    12 gaps in 100 on the window B18-B23 after 0x39b67(4), there before SO2's work (the committed models give them too). 0x39b67 with its
+    picture already there only draws the window again (0x5a69) : `loop.cockpit` returns, loop.i `cockpit` too (found on the way).
+  - *The missions* : `BENCH_EXE=SO2.EXE mstart.py capture` (20 missions, `build/campaign/data/so2`), `test_mstart.py` : 0 gap for the 20 ;
+    `mstart.game_state` sets `flight.CAMPAIGN`. The player's ships : files 1, 2, 4 and 41 (**PCSHIP.V41** : `mstart68.COCKPITS` and the
+    installer's `IN_COCKPITS` 42, `DATA\CPIT41.DAT`) ; MODULE.002, ALTSHIPS.002 (the mission table's blocks at 32 + k : the table now 20.7 KB,
+    LOOPT's room 32 KB). FLIGHT.DAT holds `BASE2`, `START2`, `SO2VIEWS` (4.2 MB) ; FLIGHT takes them when `w_campaign` = 2 ;
+    `BENCH_EXE=SO2.EXE scripts/mstart68_test.sh 99` : 0 gap for the 20. **The installer** : `in_base_so` for both (it_so1 / it_so2 :
+    `make_insttab.so_map(n)`), `in_start` with MODULE.00n, SO2VIEWS read from SO2.EXE ; `scripts/install_test.sh` : all identical.
+    `CAMPAIGN=2 MISSIONS="010 011" AUTO=3000 OPTS=-DNO_INTRO=1 scripts/campaign.sh -t tools-py/wc/scripts/campaign2.txt NAME 7000` : SO2's
+    new game and mission 1-0 flown by FLIGHT (PCSHIP.V01, its window 320 x 70 at line 24 as the original's).
 - **CAMP's tests and the scenes' events** (fixed the same day) : `cm_test` dropped a scene's events left when the title polled
   between its click and the introduction's first scene (a menu's poll) : the Escapes were thrown away before the introduction ran ;
   now only once a scene has polled since the last event.

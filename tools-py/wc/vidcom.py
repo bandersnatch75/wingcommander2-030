@@ -281,6 +281,16 @@ def key(m, k, new):
         autopilot.key(m, m.w(f.SHIFTS) & 0x600, loop.OUT if loop.OUT is not None else [0] * 8)
 
 
+def screen_fails(m, s):
+    """0x9bce : screen s fails : a sound, the screen emptied."""
+    if m.w(0x9389) == 0 and m.w((0xB45E, 0xB472)[s]) > 0:
+        radio.switch(m, s, 1, m.b(0x8A87) & 0xFF, 0x17, 0)
+        if radio.slot(m, s) != 0:                       # (0x98c9 : one mode, 0)
+            radio.blank(m, s)
+        m.sb(radio.SLOT_N + s, 0)
+        m.sw(radio.SLOT + 8 * s, 0)
+
+
 def screen_mode(m, s, mode):
     """0xd694 for mode 4 (the screen in another mode) : the screen (damage 3) or the VID-COM (damage 4) fails : a sound, the screen
     emptied (0x9bce) ; else the sound 608h, the screen's modes taken off (0xd663 : a face, its talk ended), drawn again (0x9a31),
@@ -288,12 +298,7 @@ def screen_mode(m, s, mode):
     if m.w(0x9389):
         return
     if f.damaged(m, 3) or (mode == SLOT_COMMS and f.damaged(m, 4)):
-        if m.w(0x9389) == 0 and m.w((0xB45E, 0xB472)[s]) > 0:
-            radio.switch(m, s, 1, m.b(0x8A87) & 0xFF, 0x17, 0)
-            if radio.slot(m, s) != 0:                   # (0x98c9 : one mode, 0)
-                radio.blank(m, s)
-            m.sb(radio.SLOT_N + s, 0)
-            m.sw(radio.SLOT + 8 * s, 0)
+        screen_fails(m, s)
         return
     f.play(m, 0x608, m.w(0x88E + 2 * s))
     while m.b(radio.SLOT_N + s) > 0:

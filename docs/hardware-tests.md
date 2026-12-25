@@ -88,6 +88,7 @@ to the disk):
 | F2 | Jaguar/STE joypad (port A) | buttons, directions | **not simulated under Hatari** | - |
 | F3 | Keyboard | game keys, Esc | as in Hatari | - |
 | F4 | No joystick direction left held (`ikbd_resync`, IKBD `$16`; since kit 2026-11-29) | from the desktop, move the joystick and use the keyboard through the loadings and the start; then each menu by the keyboard only, without touching the joystick's fire | no menu moving by itself; the arrows answer at once (a lost joystick event left a direction held: Dangerous Racing's testers, TOS 4.04) | - |
+| F5 | The cheats (`CAMP.PRG` in a flight, or `FIGHT.PRG` ; `FIGHT8.PRG` on a TT) | Ctrl+I, take hits ; Ctrl+I again ; T on an enemy, Ctrl+K | "INVULNERABILITY ON" on the centre screen, no damage ; "INVULNERABILITY OFF", damage again ; the target explodes as if shot, the kill counted, "TARGET DESTROYED" ; Ctrl+K on a friend or with no target : nothing | - |
 
 ## G. Accelerator card (CT60 / CT63, 68060)
 

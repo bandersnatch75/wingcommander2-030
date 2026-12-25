@@ -195,8 +195,8 @@ def jump_key(m):
     """0x3071f, key J : a ship that can jump (641E = 33h), none going on ; not with an enemy fighter near, the capacitors of this system
     spent (C532 + C5F8), a big ship of order 6 in this sector not yet at the point aimed at, no jump point here. Then its music, its
     view, the player's AI flies him to the jump (order 6, step 1), the wingman too."""
-    if m.w(W641E) != 0x33 or m.w(GOING):
-        return
+    if (m.w(W641E) != 0x33 or m.w(GOING)) and not (f.CAMPAIGN == 2 and m.w(f.CLASSES + 0x16) == 0x29):
+        return                                          # (SO2 : the player's class of file 29h, PCSHIP.V41's ship, always)
     if any(m.w(TYPE + 2 * i) == 12 and m.w(SIDE + 2 * i) == 1 for i in range(10)):
         return say(m, 0x7D56)
     if m.b(SPENT + m.w(SYSTEM)):

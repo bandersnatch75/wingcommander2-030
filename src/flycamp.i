@@ -1,5 +1,6 @@
 ; flycamp.i - the flight as a mission of the campaign (fly.s -DCAMP_CHILD : FLIGHT.PRG, run by CAMP.PRG : campaign.i) : its command line : the
-; address of the gameflow's variables (two hexadecimal words), the card, the mission (series in the high byte ; its data : DATA\Mssm.DAT). At the start : the pilots' table from them (0x52677) ; at the end :
+; address of the gameflow's variables (two hexadecimal words), the card, the mission (series in the high byte, the campaign in its top 4 bits :
+; w_campaign, 1 Special Operations 1 : FLIGHT.DAT's BASE1, START1). At the start : the pilots' table from them (0x52677) ; at the end :
 ; the results into them (0x524d7), and three words after them (68000 order : 4685 the sector's number, SIDE, 7C6A) ; the exit code : B0
 ; (1 landed, 2 and 3 a script's, 4 dead, 5 given up), 15 : Escape, the mission left, nothing written.
 CP_EXTRA	equ	2*770
@@ -33,6 +34,11 @@ camp_args:
 	cmp.b	#' ',-1(a0)			; (the mission : series in the high byte, mission in the low one)
 	bne.s	.r
 	bsr	.word
+	move.w	d0,d1				; (the campaign in its top 4 bits : 1 Special Operations 1)
+	lsr.w	#8,d1
+	lsr.w	#4,d1
+	move.w	d1,w_campaign
+	and.w	#$0fff,d0
 	move.w	d0,camp_mission
 	cmp.b	#' ',-1(a0)			; (the samples' bank : high, low)
 	bne.s	.r

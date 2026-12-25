@@ -46,7 +46,8 @@ OUTPUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/data")
 # sets of the instruments first, at fixed numbers (an empty set for one the cockpit has not).
 PIECES = ("STATE", "PAL16", "TRIG", "VIEWS", "HITS", "PILOT", "KINDS", "SHIPS", "CLASSES", "POINTS", "FLAMES", "FONT", "VFONT", "RADIO",
           "MAPFRAME", "MAPBACK", "ARROW", "SECTORS", "SETS", "OBJECTS", "MISSION", "COCKPITS", "SETDIR",
-          "BASE", "START")                                  # (BASE, START : the mission's start on the 68030, mstart68.py)
+          "BASE", "START", "BASE1", "START1", "BASE2", "START2", "SO2VIEWS")    # (BASE, START : the mission's start on the
+                    #  68030, mstart68.py ; 1 : SO1's, 2 : SO2's ; SO2VIEWS : SO2.EXE's fourth part of the views' images, loop.so2_views)
 # A mission's own pieces (make_flight.py : DATA\Mssm.DAT, the rest in DATA\FLIGHT.DAT ; fly.s pp_mission)
 MISSION_PIECES = ("STATE", "KINDS", "SHIPS", "CLASSES", "OBJECTS", "POINTS", "FLAMES")
 VARIABLE_SETS = (1, 4, 5)                                   # (FIXED_SETS : those of the cockpit, COCKPITS)
@@ -224,6 +225,7 @@ def pilot_data(cockpits, piece):
     return longs(piece(None, base.tobytes()), *at)
 
 
+ALT_STRIDE = 16                                             # (ALTSHIPS.00n's blocks at 16n on : src/mission.i ms_own_file)
 MS_TABLES = ("record", "big record", "intel", "intelshp", "altint", "altships")      # (src/mission.i : MS_REC, MS_BIG, MS_INTEL...)
 
 
@@ -275,9 +277,10 @@ def mission_data():
             one = bl[1] if len(bl) > 1 else bytes(12)
             add(t, int(p.name.split(".")[1]), bl[0] + bytes([len(bl) > 1]) + record68(one, 0x717E)
                 + struct.pack(">2H", *struct.unpack_from("<2H", one, 8)))
-    for k, b in enumerate(blocks((G / "ALTSHIPS.000").read_bytes())):    # (a pilot's own ship : mission.own_file)
-        if len(b[3]):
-            add(5, k, record68(bytes(b[3]), f.CLASSES))
+    for n in range(3):                                      # (a pilot's own ship : mission.own_file ; ALTSHIPS.00n : block k at 16n + k)
+        for k, b in enumerate(blocks((G / f"ALTSHIPS.00{n}").read_bytes())):
+            if len(b[3]):
+                add(5, ALT_STRIDE * n + k, record68(bytes(b[3]), f.CLASSES))
     return b"".join(struct.pack(">64I", *h) for h in head) + bytes(body)
 
 
@@ -460,7 +463,9 @@ def main():
     cockpits[COCKPIT_SIZE * nn:COCKPIT_SIZE * (nn + 1)] = cockpit_entry(at_cockpit, VARIABLE_SETS, flags & 3)
     piece("COCKPITS", bytes(cockpits))
     piece("SETDIR", set_dir(known, len(sets)))
-    assert set(at_piece) == set(PIECES) - {"BASE", "START"}     # (those : FLIGHT.DAT's only, make_flight.py)
+    import loop
+    piece("SO2VIEWS", loop.so2_views())                     # (SO2's own views : loop.i ship_view, w_campaign 2)
+    assert set(at_piece) == set(PIECES) - {"BASE", "START", "BASE1", "START1", "BASE2", "START2"}     # (those : FLIGHT.DAT's only, make_flight.py)
     data = (b"WC2F" + words(VERSION, flags) + longs(*(at_piece.get(n, 0) for n in PIECES))) + data[HEAD:]
     consts += [(f"P_{n}", 4 * k) for k, n in enumerate(PIECES)]
     consts += [("P_COUNT", len(PIECES)), ("P_VERSION", VERSION)]

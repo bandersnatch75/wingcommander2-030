@@ -5,7 +5,7 @@
 # scripts/campaign.sh -t SCRIPT NAME [VBLS] : without a window, the keys and clicks of a script (tools-py/wc/check_menus.py : its format,
 # its pictures) ; its drive : build/campaign/NAME, emptied of its saved games first ;
 # CAMPAIGN=1 : Special Operations 1 (-DCM_CAMPAIGN=1 ; drives build/campaign/hd_c1 or NAME_c1 ; the gameflow's memory : make_scene.py
-# with CAMPAIGN=1 ; the flights : still WC2's data) ;
+# with CAMPAIGN=1 ; the flights : FLIGHT.DAT's BASE1, START1 : FLIGHT told the campaign by CAMP) ;
 # MISSIONS="010 011" : those missions there, AUTO=n : ended by themselves after n steps (60 ; as F10 ; CODE=n : another end, B0 : 2 the home ship lost, 3 lost, 4 dead, 5 given up) ; FLIGHT_OPTS : FLIGHT.PRG's options (-DMEM_LEFT : the memory left, $3e8 ST-RAM, $3ec any).
 cd "$(dirname "$0")/.." || exit 1
 D="$PWD/build/campaign"; HDN="$D/hd"; TEST=
@@ -18,7 +18,8 @@ make -s build/data/music.bin build/data/opl_tab.bin build/data/opl.dsp build/dat
 MENU=-DSND_MENU; [ -n "$CARD" ] && MENU="-DSND_CARD=$CARD"
 if [ -n "$TEST" ]; then
   rm -f "$HDN"/SHOT*.BIN "$HDN/SAVEGAME.WC2" "$HDN/SAVEGAME.SO1"
-  [ -n "$SAVE_WC2" ] && cp "$SAVE_WC2" "$HDN/SAVEGAME.WC2"          # (a test's own : so1_transfer_test.sh)
+  rm -f "$HDN/SAVEGAME.SO2"
+  [ -n "$SAVE_WC2" ] && cp "$SAVE_WC2" "$HDN/${SAVE_NAME:-SAVEGAME.WC2}"   # (a test's own : so1_transfer_test.sh ; SAVE_NAME : SAVEGAME.SO1 for SO2's)
   mkdir -p "$HDN/DATA"                                          # (the music made by Python : the scripts' timing without the installation ;
   [ -n "$INSTALL" ] && rm -f "$HDN/DATA/MUSIC.DAT" || tools/venv/bin/python tools-py/wc/make_music.py "$HDN/DATA/MUSIC.DAT" > /dev/null  #  INSTALL=1 : CAMP makes it)
   [ -n "$INSTALL" ] && rm -f "$HDN/DATA/TEXTS.DAT" || tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$HDN/DATA/TEXTS.DAT"

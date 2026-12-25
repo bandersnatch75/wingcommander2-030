@@ -421,10 +421,16 @@ def scenery_objects(m, area):
             d = random3(m, 0, 0x28) + m.w(NEAR)
         d &= 0xFFFF
         sh = 8 if v[2] > 0 else 9
-        r = random_sign(m, d >> 1)
-        t = random_sign(m, d >> 1)
+        if f.CAMPAIGN == 2:                             # (SO2 : (random(d & ~1) - d) / 2, the random number signed)
+            r, t = (m16((m16(m.random(d & 0xFFFE)) - d) >> 1) for _ in range(2))
+        else:
+            r = random_sign(m, d >> 1)
+            t = random_sign(m, d >> 1)
         dust(m, s, rel, d, s32((r << sh) + v[0]), s32((t << sh) + v[1]))
         return
+
+
+WINDOWS = None                                              # the cockpit's views' windows (width, height, left, top), None : unchanged
 
 
 def cockpit(m, n):
@@ -433,6 +439,8 @@ def cockpit(m, n):
     import radio
     if radio.talking(m):
         radio.talk_end(m)
+    if m.b(0xB24) == n:                                     # (this picture there already : only the window BD34 drawn again, 0x5a69)
+        return
     asked.append(("cockpit", n))
     m.sb(0xB24, 5 if n == 6 else n)                         # (6 : none, the whole screen's window, 0x1018d(5))
     if n in (4, 6):                                         # (0x1018e : the window of the views from outside, from 0B25 (320 x 128 at
@@ -442,6 +450,11 @@ def cockpit(m, n):
         m.sw(0xB1A, (m.w(at) & 0xFFFF) >> 1)
         m.sw(0xB1C, (m.w(at + 2) & 0xFFFF) >> 1)
         m.sw(0xB22, at)
+    elif n < 4 and WINDOWS:                                 # (a view of the cockpit : its window from the cockpit's file, given by the
+        for a, v in zip((0xB16, 0xB18, 0xB1E, 0xB20), WINDOWS[n]):   #  tests : start_state.cockpit ; B22, a far place in it : not)
+            m.sw(a, v)
+        m.sw(0xB1A, (WINDOWS[n][0] & 0xFFFF) >> 1)
+        m.sw(0xB1C, (WINDOWS[n][1] & 0xFFFF) >> 1)
     if n == 0:                                            # (the front cockpit : its screens drawn again, 0x9a31(0), 0x9a31(1),
         import instruments                                #  0xd428)
         m.sw(0x46C1, 0)
@@ -616,6 +629,19 @@ def angle_seen(m, i, v):
     m.sw(SCALE + 2 * i, 0xFF)
 
 
+def so2_views():
+    """SO2's fourth part of the views' images (3Eh bytes after VIEW_IMAGE's three, SO2's 0x117e : SHIP.V48's ; their mirrors
+    there : 0) : SO2.EXE's own data, not in WC2's layout."""
+    global SO2_VIEWS
+    if SO2_VIEWS is None:
+        import somap
+        SO2_VIEWS = (somap.ROOT / "orig/gog/SO2.EXE").read_bytes()[0x1A00 + somap.DGROUPS["SO2.EXE"] + 0x117E:][:0x3E]
+    return SO2_VIEWS
+
+
+SO2_VIEWS = None
+
+
 def ship_view(m, i, v):
     """0xfd0a : elevation band and direction of the camera seen from the ship, by 30 degrees -> one of 62 views ; its image
     and its mirrors (tables 10B6, 1170 ; + 0x3E for the missiles, + 0x7C for the big ships), its roll (tables B47C,
@@ -640,16 +666,23 @@ def ship_view(m, i, v):
         g = 360 - g
     t = m.w(TYPE + 2 * i)
     w641e = m.w(W641E + 2 * i)
+    kind = m.w(record(m, i) + 0x16) if t >= 12 else w641e   # (a ship : its file's number)
+    so2 = f.CAMPAIGN == 2 and kind in (0x30, 0x31)          # (SO2's files SHIP.V48 : its own views, V49 : no turn)
     if t == 11 or (t < 12 and w641e == 12):
         n += 0x3E
     elif t == 14:
         n += 0x7C
-    img = m.b(VIEW_IMAGE + n)
-    if img == 0:
+        if so2 and kind == 0x30:
+            n += 0x3E
+    img = m.b(VIEW_IMAGE + n) if n < 0xBA else so2_views()[n - 0xBA]
+    if img == 0 and not so2:
         g += 90
-    if img == 0x24 and t != 11:
+    if so2:
+        if kind == 0x30 and img == 0x3D:
+            g += 90
+    elif img == 0x24 and t != 11:
         g -= 90
-    m.sw(MIRROR + 2 * i, m.b(VIEW_MIRROR + n) << 4)
+    m.sw(MIRROR + 2 * i, (m.b(VIEW_MIRROR + n) if n < 0xBA else 0) << 4)
     m.sw(ANGLE + 2 * i, g % 360)
     if w641e == 0x33 or t >= 13 or (m.w(0x440C) and t == 12):
         if m.w(LOADED + 2 * i) != img:

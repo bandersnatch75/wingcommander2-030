@@ -157,9 +157,12 @@ def create(m, s, c, owner, mission=False):
         m.sw(W641E + k, 0x2E)
         m.sw(TYPE + k, 4)
         return
-    if m.l(rec(c) + 0xEB) == 0:
-        c = STAND_IN.get(c, c)
+    so2 = f.CAMPAIGN == 2
+    if m.l(rec(c - 0xF if so2 and c == 0x41 else c) + 0xEB) == 0:   # (SO2 : kind 41h, its images those of 32h)
+        c = 0x24 if so2 and c == 0x41 else STAND_IN.get(c, c)
     own = 0x2E if c == 0x3D else m.b(0x7C6E) if c == 0x3E else m.b(0x7C70) if c == 0x3F else c
+    if so2 and c in (0x40, 0x41):                       # (SO2 : kinds 40h, 41h of the classes 31h, 32h)
+        own = c - 0xF
     m.sb(CLASS + s, own)
     r = record(m, s)
     image = 0x1E3A if c == 14 else 0x1C54 if c == 13 else r
@@ -218,8 +221,9 @@ def arm(m, s, r):
     m.sb(0x6E82 + s, 4)
     a = SLOTS + SLOT * s
     m.d[a:a + SLOT] = m.d[r + 0x3E:r + 0x3E + SLOT]
-    for j in range(m.b(r + 0x3E)):                      # (0x2bf24)
-        m.sb(a + S_CLASS + 10 * j, m.b(a + S_KIND + 10 * j))
+    for j in range(m.b(r + 0x3E)):                      # (0x2bf24 ; SO2 : the kind 40h of the class 31h)
+        kind = m.w(a + S_KIND + 10 * j)
+        m.sb(a + S_CLASS + 10 * j, 0x31 if kind == 0x40 and f.CAMPAIGN == 2 else kind)
     if s == 0:
         m.sw(MISSILES, -1)
         m.sw(GUN, -1)
@@ -505,7 +509,7 @@ def fire(m, slot, i):
     """0x2f267 : weapon slot of ship i ; returns the object fired, -1 if none."""
     a = SLOTS + SLOT * i + 10 * slot
     kind, c = m.w(a + S_KIND), m.b(a + S_CLASS)
-    t, fired = m.w((rec(kind) + 0x14) & 0xFFFF), kind
+    t, fired = m.w((rec(c if f.CAMPAIGN == 2 else kind) + 0x14) & 0xFFFF), kind    # (SO2 : the type of the slot's class)
     if kind == 12:
         fired, t = 7, 8
     if t == 11:
@@ -768,9 +772,15 @@ def missile_key(m):
 def weapon_key(m, k):
     """G, W (0x6bb7, 0x6c81 -> 0xd694) : the weapons screen already shown : next gun, next missile. (Its first appearance : left
     out ; the ships whose cockpit has a single screen, the Ferret for one, have none : the keys do nothing.)"""
-    if m.l(0xBD7A) == 0 or m.w(VIEW) or m.w(0x46A6 + 2 * m.b(0x46BE)) != 1:
+    if m.l(0xBD7A) == 0 or m.w(VIEW):
+        return
+    if f.damaged(m, 3):                                 # (0xd694(0, 1 or 2) : the screen may fail, a random draw each time)
+        import vidcom
+        vidcom.screen_fails(m, 0)
         return
     f.play(m, 0x608, m.w(0x88E))                            # (0xd647)
+    if m.w(0x46A6 + 2 * m.b(0x46BE)) != 1:
+        return
     if k == 0x22:
         next_gun(m)
     else:
@@ -792,7 +802,7 @@ DEEPEST = 24
 def destroy(m, i, by):
     """0x2e530 : end of object i ; by : what destroyed it (-1 : nothing known). 1 : it is the end of it."""
     m.sw(0x70A8 + 2 * i, 2)
-    so = f.CAMPAIGN == 1                                # (SO1 : 7D16 counts the depth of the destructions ; the marks cleared
+    so = f.CAMPAIGN >= 1                                # (SO1, SO2 : 7D16 counts the depth of the destructions ; the marks cleared
     if (m.w(0x7D16) == 0) if so else m.w(0x7D16):       #  at the first, an object already exploding (state 9) left alone)
         for j in range(70):
             m.sb(0xC4D2 + j, 0)
@@ -823,6 +833,7 @@ def destroyed(m, i, by):
             m.sb(0x715C + i, -25)
             if m.w(SIDE + k) == 0:
                 m.sw(0x7012 + k, 0x15)                  # (0x40d22)
+            if m.w(SIDE + k) == 0 or f.CAMPAIGN == 2:   # (SO2 : 0x40d22 written in place, its stage and count cleared for all)
                 m.sb(0x7080 + i, 0)
                 m.sw(0x708A + k, 0)
             m.sb(0x67C0 + i, div16(m.b(0x67C0 + i), 2))
@@ -893,7 +904,8 @@ def explode(m, i):
         if t == 9:
             m.sw(SIZE + k, 0x380)
         blast(m, m.w(r + 0x28), i)
-        create(m, i, 0x26 if m.w(W641E + k) == 0x13 else 0x24, m.b(OWNER + i))
+        what = m.w(W641E + k)                           # (SO2 : a missile 40h becomes an explosion 41h)
+        create(m, i, 0x26 if what == 0x13 else 0x41 if what == 0x40 and f.CAMPAIGN == 2 else 0x24, m.b(OWNER + i))
     else:
         mother = -1
         if t >= 13:                                     # (0x408aa : the fighter that has this one for escort)
@@ -1274,7 +1286,7 @@ def systems(m, side, n, i, owner, by):
             n -= 1
             m.sb(0x67B6 + i, -1)
         elif s == 0:
-            if lose_control(m, i) or f.CAMPAIGN != 1:   # (SO1 : a hit that finds no stabiliser left does not count)
+            if lose_control(m, i) or f.CAMPAIGN < 1:    # (SO1, SO2 : a hit that finds no stabiliser left does not count)
                 n -= 1
         elif s == 6 and side == 0 and m.b(0x67AC + i) < 5:
             n -= 1
@@ -1420,7 +1432,7 @@ def systems_player(m, side, n, owner, by):
         elif s == 4:
             m.sb(0x67C0, m.b(0x67C0) + 1)
             if m.b(0x67C0) == 1:
-                if lose_control(m, 0) or f.CAMPAIGN != 1:   # (SO1 : as in systems)
+                if lose_control(m, 0) or f.CAMPAIGN < 1:    # (SO1, SO2 : as in systems)
                     n -= 1
             elif m.w(r + 0x26) < m.b(0x67C0):
                 return destroy(m, 0, by)
@@ -1764,7 +1776,14 @@ def life_spark(m, i):
 
 
 def life_explosion(m, i):
-    if m.w(W641E + 2 * i) == 0x25 and m.w(SCRIPT + 2 * i) == 12 and m.w(SCREEN_X + 2 * i) != m16(HIDDEN):
+    w, step = m.w(W641E + 2 * i), m.w(SCRIPT + 2 * i)
+    so2 = f.CAMPAIGN == 2 and w == 0x41                 # (SO2's explosion 41h : a flash in its first 6 steps ; the 7th, the areas
+    if so2 and step == 6:                               #  gone : the one the player is in left, 0x43118, and their number 0)
+        import fields
+        fields.leave(m)
+        m.sw(fields.NFIELDS, 0)
+        return
+    if (w == 0x25 and step == 12 or so2 and 0 <= step <= 5) and m.w(SCREEN_X + 2 * i) != m16(HIDDEN):
         asked.append(("flash",))                        # (the whole picture flashes : palette of the original)
         m.sw(0xADBC, 0)
         for a, b in ((0xB41E, 0x110), (0xB420, 0x112), (0xB422, 0x114)):
@@ -1820,7 +1839,7 @@ def life_missile(m, i):
         if lived(m, i) <= 0:                            # thrown clear : its engine starts
             m.sw(HELD + k, 4)
             m.sw(SPIN + k, m.w(record(m, i) + 0x22))
-            if what == 15:
+            if what == 15 or f.CAMPAIGN == 2 and what == 0x40:     # (SO2 : its missile 40h too)
                 m.svec(SPEED + 12 * i, component(m, m.vec(SPEED + 12 * i), m.vec(FRONT + 12 * i)))
     elif lived(m, i) <= 0:
         destroy(m, i, i)

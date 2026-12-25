@@ -17,7 +17,7 @@ IN_ADLIB	equ	$2e8		; (make_music.ADLIB_STATE)
 IN_OUT		equ	$100000		; (the output's room)
 IN_WBUF		equ	$10000		; (in_put's buffer : the writes gathered)
 IN_ALL		equ	IN_OUT+IN_FBUF+$14000+$40000+IN_SETMAX*4+IN_WBUF	; (in_setup's memory : the output, a file, two blocks, the segment, a block (128 KB), a temp, the sets' offsets, the writes' buffer)
-IN_COCKPITS	equ	8		; (mstart68.COCKPITS : PCSHIP.V00 to V07)
+IN_COCKPITS	equ	42		; (mstart68.COCKPITS : PCSHIP.V00 to V41)
 IN_PILOTS	equ	40		; (make_fly.PILOTS)
 IN_SETMAX	equ	512		; (image sets, at most)
 IN_KNOWN	equ	16		; (in_known : name 12 bytes, block, set number)
@@ -1055,7 +1055,7 @@ in_font:
 
 ; MISSION (make_fly.mission_data) -> a5, d0.l its length : 6 tables of 64 longs (offsets from the start, 0 : none) : SHIP.Vnn's class
 ; record (block 3 of a fighter's file, of 5 blocks ; block 26h of a big ship's) made for CLASSES, INTEL.nnn, INTELSHP.nnn, ALTINT.nnn (block
-; 0, 81 bytes ; 1 if a block 1 ; it, or 12 zeros, made for 717E ; its words 8 and 10 big-endian), ALTSHIPS.000's blocks made for CLASSES.
+; 0, 81 bytes ; 1 if a block 1 ; it, or 12 zeros, made for 717E ; its words 8 and 10 big-endian), ALTSHIPS.000's and .001's blocks made for CLASSES (at 16n + k).
 in_mission:
 	movem.l	d1-d7/a0-a4,-(sp)
 	move.l	a5,a0
@@ -1142,7 +1142,12 @@ in_mission:
 	addq.w	#1,d6
 	cmp.w	#5,d6
 	blo	.it
-	moveq	#5,d6			; ALTSHIPS.000's blocks
+	moveq	#5,d6			; ALTSHIPS.00n's blocks (n : 0, 1, 2 the campaigns ; block k at 16n + k : make_fly.ALT_STRIDE)
+	moveq	#0,d5
+.an0:	move.b	#'0',in_n_altsh+19
+	move.w	d5,d0
+	lsr.w	#4,d0
+	add.b	d0,in_n_altsh+19
 	lea	in_n_altsh(pc),a0
 	bsr	in_load
 	tst.l	d0
@@ -1151,7 +1156,7 @@ in_mission:
 	move.l	d0,d4
 	moveq	#0,d7
 .al:	cmp.w	d4,d7
-	bhs.s	.f
+	bhs.s	.anx
 	move.w	d7,d0
 	move.l	in_blk,a1
 	bsr	in_block
@@ -1160,12 +1165,18 @@ in_mission:
 	move.l	in_blk,a0
 	move.l	#IN_CLASSES,d1
 	move.l	a3,a1
+	add.w	d5,d7
 	bsr	.add
+	sub.w	d5,d7
 	bsr	in_place
 	add.l	d0,a3
 	bsr	.even
 .an:	addq.w	#1,d7
 	bra.s	.al
+.anx:	add.w	#16,d5
+	cmp.w	#48,d5
+	blo.s	.an0
+	move.b	#'0',in_n_altsh+19
 .f:	move.l	a3,d0
 	sub.l	a5,d0
 	movem.l	(sp)+,d1-d7/a0-a4
@@ -1211,14 +1222,24 @@ in_named:
 ; BASE (mstart68.base_piece : mstart.base in the 68000's order) -> a5 (64 KB), d0.l its length
 in_base:
 	movem.l	d1-d3/a0-a1,-(sp)
-	lea	in_n_exe(pc),a0
+	tst.w	in_campaign
+	beq.s	.wc2
+	lea	it_so1,a0		; (Special Operations 1 : BASE1 ; 2 : BASE2)
+	cmp.w	#1,in_campaign
+	beq.s	.so
+	lea	it_so2,a0
+.so:	bsr	in_base_so
+	tst.l	d0
+	bmi	.e
+	bra.s	.all
+.wc2:	lea	in_n_exe(pc),a0
 	move.l	#IN_EXE_DGROUP,d0
 	move.l	#$10000,d1
 	move.l	a5,a1
 	bsr	in_read
 	cmp.l	d1,d0
 	bne	.e
-	clr.w	$bc(a5)			; (00BC : not the "Origin" argument)
+.all:	clr.w	$bc(a5)			; (00BC : not the "Origin" argument)
 	lea	it_views,a0		; the views' axes
 	lea	$b47c(a5),a1
 	move.w	#3*62*12/4-1,d0
@@ -1230,8 +1251,7 @@ in_base:
 	move.w	#$0100,$d0ff(a5)	; (D0FF = 1 ; B3CE = 13Fh, B3D0 = C7h)
 	move.w	#$3f01,$b3ce(a5)
 	move.w	#$c700,$b3d0(a5)
-	moveq	#0,d0			; STARS.00n block 0 at E366, n = C9AE
-	move.b	$c9ae(a5),d0
+	moveq	#0,d0			; STARS.000 block 0 at E366 (SO1 too : it has no STARS.001)
 	lea	in_n_stars(pc),a0
 	moveq	#1,d1
 	bsr	in_named
@@ -1254,6 +1274,132 @@ in_base:
 .e:	moveq	#-1,d0
 .r:	movem.l	(sp)+,d1-d3/a0-a1
 	rts
+
+; a0 = it_so1 or it_so2 (make_insttab.so_map : its tables, the segment's place in the file, the segment, n) -> a5 : SOn.EXE's data segment
+; in WC2's layout (somap.to_wc2 : the runs of it_sonmap, what has no place 0 ; the words of it_sonnear, the tables of it_sontab and the far
+; pointers of it_sonfar whose segment is the data segment's : the offsets they hold translated through the inverse, somap.back), then C9AE = n
+; and a new pilot's rank 5 (4687 ; mstart.base). Temporary : a5 + 10000h (SOn's), + 20000h (the inverse, a word per SOn offset). d0.l < 0 :
+; an error. Keeps the others.
+in_base_so:
+	movem.l	d1-d7/a0-a4,-(sp)
+	move.l	a0,in_so
+	move.l	16(a0),d0
+	lea	in_n_so1(pc),a0
+	move.l	in_so,a1
+	cmp.w	#2,22(a1)
+	bne.s	.n1
+	lea	in_n_so2(pc),a0
+.n1:
+	move.l	#$10000,d1
+	lea	$10000(a5),a1
+	bsr	in_read
+	cmp.l	d1,d0
+	bne	.e
+	move.l	a5,a0			; what has no place : 0
+	move.w	#$10000/4-1,d0
+.z:	clr.l	(a0)+
+	dbra	d0,.z
+	lea	$20000(a5),a4		; the inverse : none yet (-1)
+	move.l	a4,a0
+	move.w	#$10000/2-1,d0
+.i:	move.l	#-1,(a0)+
+	dbra	d0,.i
+	move.l	in_so,a2
+	move.l	(a2),a2			; (it_sonmap)
+	lea	$10000(a5),a3
+.r:	moveq	#0,d4
+	move.w	(a2)+,d4		; WC2's offset, the length, SO1's
+	cmp.w	#-1,d4
+	beq.s	.rx
+	moveq	#0,d5
+	move.w	(a2)+,d5
+	subq.w	#1,d5
+	moveq	#0,d6
+	move.w	(a2)+,d6
+.c:	move.b	(a3,d6.l),(a5,d4.l)
+	move.w	d4,(a4,d6.l*2)
+	addq.l	#1,d4
+	addq.l	#1,d6
+	dbra	d5,.c
+	bra.s	.r
+.rx:	moveq	#0,d5			; an offset without a WC2 byte : the one before's, plus the distance
+	moveq	#0,d6
+	move.l	a4,a0
+.f:	move.w	(a0),d0
+	cmp.w	#-1,d0
+	beq.s	.g
+	sub.w	d6,d0
+	move.w	d0,d7
+	moveq	#1,d5
+	bra.s	.n
+.g:	tst.w	d5
+	beq.s	.n
+	move.w	d6,d0
+	add.w	d7,d0
+	move.w	d0,(a0)
+.n:	addq.l	#2,a0
+	addq.w	#1,d6
+	bne.s	.f
+	move.l	in_so,a2		; the near words
+	move.l	4(a2),a2
+.p:	moveq	#0,d0
+	move.w	(a2)+,d0
+	beq.s	.t
+	bsr	.tr
+	bra.s	.p
+.t:	move.l	in_so,a2		; the tables : each entry's word 0, its far name
+	move.l	8(a2),a2
+.t1:	moveq	#0,d0
+	move.w	(a2)+,d0
+	beq.s	.fa
+.t2:	move.w	(a5,d0.l),d1
+	beq.s	.t1
+	bsr	.tr
+	addq.l	#2,d0
+	bsr	.far
+	addq.l	#6,d0
+	bra.s	.t2
+.fa:	move.l	in_so,a2		; the far pointers
+	move.l	12(a2),a2
+.fa1:	moveq	#0,d0
+	move.w	(a2)+,d0
+	beq.s	.so
+	bsr	.far
+	bra.s	.fa1
+.so:	move.l	in_so,a0		; (C9AE = n ; 4687 = 5 : the PC's order)
+	move.b	23(a0),$c9ae(a5)
+	clr.b	$c9af(a5)
+	move.b	#5,$4687(a5)
+	clr.b	$4688(a5)
+	moveq	#0,d0
+	bra.s	.x
+.e:	moveq	#-1,d0
+.x:	movem.l	(sp)+,d1-d7/a0-a4
+	rts
+; d0.l = a far pointer's offset : translated if its segment is the data segment's. Keeps d0.
+.far:	move.l	d0,-(sp)
+	moveq	#0,d1
+	move.b	3(a5,d0.l),d1
+	lsl.w	#8,d1
+	move.b	2(a5,d0.l),d1
+	move.l	in_so,a1
+	cmp.w	20(a1),d1
+	bne.s	.fx
+	bsr	.tr
+.fx:	move.l	(sp)+,d0
+	rts
+; d0.l = a word's offset (the PC's order) : its value, if not 0, through the inverse. Keeps d0.
+.tr:	moveq	#0,d1
+	move.b	1(a5,d0.l),d1
+	lsl.w	#8,d1
+	move.b	(a5,d0.l),d1
+	tst.w	d1
+	beq.s	.trx
+	move.w	(a4,d1.l*2),d1
+	move.b	d1,(a5,d0.l)
+	lsr.w	#8,d1
+	move.b	d1,1(a5,d0.l)
+.trx:	rts
 
 ; ---- the stream : FLIGHT.DAT written as it is made (in_pos : the offset of the next byte) ----------------------------------------------
 
@@ -2156,7 +2302,10 @@ in_start:
 	move.b	in_c9ae+1,d0
 	lsl.w	#8,d0
 	move.b	in_c9ae,d0
-	lea	in_n_module(pc),a0
+	tst.w	in_campaign		; (Special Operations 1 : MODULE.001, START1 ; 2 : MODULE.002)
+	beq.s	.mw
+	move.w	in_campaign,d0
+.mw:	lea	in_n_module(pc),a0
 	moveq	#3,d1
 	bsr	in_named
 	move.l	a0,a4
@@ -3602,6 +3751,30 @@ in_flight:
 	bsr	in_start
 	moveq	#IP_START,d1
 	bsr	.pc
+	move.w	#1,in_campaign		; Special Operations 1's : BASE1, START1
+	bsr	in_base
+	moveq	#IP_BASE1,d1
+	bsr	.pc
+	bsr	in_start
+	moveq	#IP_START1,d1
+	bsr	.pc
+	move.w	#2,in_campaign		; Special Operations 2's : BASE2, START2
+	bsr	in_base
+	moveq	#IP_BASE2,d1
+	bsr	.pc
+	bsr	in_start
+	moveq	#IP_START2,d1
+	bsr	.pc
+	clr.w	in_campaign
+	lea	in_n_so2(pc),a0		; SO2VIEWS : SO2.EXE's own views (loop.so2_views)
+	move.l	#IT_SO2VIEWS,d0
+	moveq	#$3e,d1
+	move.l	a5,a1
+	bsr	in_read
+	cmp.l	d1,d0
+	bne	.c
+	moveq	#IP_SO2VIEWS,d1
+	bsr	.pc
 	move.l	in_pos,in_base0		; the cockpits' files, made for the place after FLIGHT.DAT
 	bsr	in_flush
 	move.w	in_wh,in_flwh
@@ -3846,6 +4019,8 @@ in_t_flight_err: dc.b	"WC2.EXE or GAMEDAT\ missing or not the GOG version, or th
 in_t_nl:	dc.b	13,10,0
 in_n_data:	dc.b	"DATA",0
 in_n_exe:	dc.b	"WC2.EXE",0
+in_n_so1:	dc.b	"SO1.EXE",0
+in_n_so2:	dc.b	"SO2.EXE",0
 in_n_texts:	dc.b	"DATA\TEXTS.DAT",0
 in_n_a00:	dc.b	"GAMEDAT\MUSIC.A00",0
 in_n_r00:	dc.b	"GAMEDAT\MUSIC.R00",0
@@ -3886,6 +4061,8 @@ in_at:		ds.l	IN_NPIECES	; (FLIGHT.DAT's head : the pieces' offsets)
 in_used:	ds.b	256		; (in_picture : the colours used)
 in_nfaces:	ds.l	1
 in_c9ae:	ds.w	1
+in_campaign:	ds.w	1		; (1 : in_base, in_start make Special Operations 1's BASE1, START1 ; 2 : SO2's)
+in_so:		ds.l	1		; (in_base_so : it_so1 or it_so2)
 in_pal:		ds.w	256		; (PAL16)
 in_dimg:	ds.l	1		; (in_decode's canvas)
 in_dmsk:	ds.l	1

@@ -124,6 +124,8 @@ Those of the PC version (see its manual): keyboard and mouse. The main ones:
                             missile)
   P                         pause (Ctrl P: without its box)
   Ctrl E                    eject
+  Ctrl I                    cheat: invulnerable on / off (a message says which)
+  Ctrl K                    cheat: the target destroyed (an enemy ship)
   Esc, Space                skip a scene
   F10                       the mission counted as carried out (for
                             testing)

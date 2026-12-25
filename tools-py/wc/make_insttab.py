@@ -60,14 +60,50 @@ def main():
     L += [f"\tdc.w\t{', '.join('$%04x' % int.from_bytes(patch[k + 2 * j:k + 2 * j + 2], 'big') for j in range(min(8, (len(patch) - k) // 2)))}"
           for k in range(0, len(patch), 16)]
     L.append("it_patch_end:")
+    L += so_map(1) + so_map(2)
     L += manifest()
     L.append("\tsection\ttext")
+    import somap
+    L.append(f"IT_SO2VIEWS\tequ\t${0x1A00 + somap.DGROUPS['SO2.EXE'] + 0x117E:x}\t; (loop.so2_views : SO2.EXE's own, 3Eh bytes)")
     L += [f"IP_{n}\tequ\t{k}" for k, n in enumerate(make_fly.PIECES)]
     L += [f"IN_HEAD\tequ\t{make_fly.HEAD}", f"IN_VERSION\tequ\t{make_fly.VERSION}", f"IN_CPSIZE\tequ\t{make_fly.COCKPIT_SIZE}",
           f"IN_NPIECES\tequ\t{len(make_fly.PIECES)}", f"IN_TLROWS\tequ\t{make_fly.TL_ROWS}",
           f"CT_AT\tequ\t${make_cmtext.AT:x}", f"CT_LEN\tequ\t${make_cmtext.LEN:x}"]   # (CAMP's texts : make_cmtext.py)
     out.write_text("\n".join(L) + "\n")
     print(f"insttab.i : {len(state68.MAP)} fields, the views' axes -> {out}")
+
+
+def so_map(n):
+    """SOn.EXE's data segment into WC2's layout (somap.to_wc2, the installer's in_base_so for BASEn) : it_sonmap, the runs (WC2's offset,
+    length, SOn's offset ; -1) ; it_sonnear, the words that hold an offset (somap.POINTERS) ; it_sontab, the tables of 8 bytes (somap.TABLES :
+    their word 0 and the far name at +2) ; it_sonfar, the far pointers translated when their segment is the data segment's (somap.FAR) ;
+    it_son : their addresses, the segment's place in the file, its segment, the campaign (in_base_so's arguments)."""
+    import numpy as np
+    import somap
+    so = ROOT / f"orig/gog/SO{n}.EXE"
+    shift, sure = somap.shifts(so)
+    dst = np.arange(0x10000) + shift
+    ok = (dst >= 0) & (dst < 0x10000) & (sure != 2)
+    L, a = [f"it_so{n}map:"], 0
+    while a < 0x10000:
+        if not ok[a]:
+            a += 1
+            continue
+        b = a
+        while b < 0x10000 and ok[b] and shift[b] == shift[a]:
+            b += 1
+        assert a != 0xFFFF                              # (-1 : the end)
+        L.append(f"\tdc.w\t${a:04x},${b - a:04x},${a + int(shift[a]):04x}")
+        a = b
+    L.append("\tdc.w\t-1")
+    for name, t in ((f"it_so{n}near", somap.POINTERS), (f"it_so{n}tab", somap.TABLES), (f"it_so{n}far", somap.FAR)):
+        L.append(f"{name}:")
+        L += [f"\tdc.w\t{', '.join('$%04x' % x for x in t[k:k + 12])}" for k in range(0, len(t), 12)]
+        L.append("\tdc.w\t0")
+    L.append(f"IT_SO{n}_DGROUP\tequ\t${0x1A00 + somap.DGROUPS[f'SO{n}.EXE']:x}")
+    L.append(f"IT_SO{n}_SEG\tequ\t${somap.DGROUPS[f'SO{n}.EXE'] // 16:x}")
+    L.append(f"it_so{n}:\tdc.l\tit_so{n}map, it_so{n}near, it_so{n}tab, it_so{n}far, IT_SO{n}_DGROUP\n\tdc.w\tIT_SO{n}_SEG, {n}")
+    return L
 
 
 if __name__ == "__main__":

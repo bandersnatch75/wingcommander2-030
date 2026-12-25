@@ -23,7 +23,7 @@ def model(name):
     """The data segment at the first round of the flight's loop (0x7343) of mission SSM, made by the model."""
     z = mstart.load(name)
     p = mstart.dgroup(z["pre"], z["base"]).tobytes()
-    m = mstart.game_state(EXE, *struct.unpack_from("<HH", p, 0x467F), p[mstart.GAMEFLOW:mstart.GAMEFLOW + 64],
+    m = mstart.game_state(EXE, *struct.unpack_from("<HH", p, 0x467F), mstart.gameflow_of(p),
                           struct.unpack_from("<I", p, 0xA904)[0])
     mstart.FAKED.clear()
     mstart.NEAR_FAKED.clear()

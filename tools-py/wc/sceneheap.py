@@ -255,7 +255,7 @@ def string(m, off, seg):
 def file_of(name):
     """A name as the original opens it (GAMEDAT\\...) -> the player's file, or None."""
     p = container.GAMEDAT / name.replace("/", "\\").split("\\")[-1].upper()
-    return p if p.exists() else None
+    return p if p.is_file() else None                   # (an empty name : the folder, not a file)
 
 
 def block_read(m, to_off, to_seg, flags, dest_off, dest_seg, n, name_off, name_seg):

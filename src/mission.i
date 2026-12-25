@@ -758,7 +758,7 @@ ms_ship:
 .f:	movem.l	(sp)+,MS_REGS
 	rts
 
-; d0.w = file c, d1.w = block k : class record 4 becomes block k of ALTSHIPS.000 (T_ALTSHIPS), with the name, file (c) and far
+; d0.w = file c, d1.w = block k : class record 4 becomes block k of ALTSHIPS.00n (n : the campaign ; T_ALTSHIPS), with the name, file (c) and far
 ; pointers (images, flames, target picture) of the slot loaded with file c (0x30ef8). Keeps all.
 ms_own_file:
 	movem.l	d0-d3/a0-a2,-(sp)
@@ -782,7 +782,9 @@ ms_own_file:
 	move.l	$eb(a2),-(sp)
 	move.l	$ef(a2),-(sp)
 	moveq	#T_ALTSHIPS,d0
-	move.w	d3,d1
+	move.w	w_campaign,d1		; (ALTSHIPS.00n : n the campaign, its blocks at 16n on : make_fly.ALT_STRIDE)
+	lsl.w	#4,d1
+	add.w	d3,d1
 	bsr	ms_find
 	beq.s	.nb
 	lea	CLASSES+CLASS_SIZE*4(a5),a1
@@ -1636,6 +1638,7 @@ ms_check_sector:
 
 	section	bss
 ms_data:	ds.l	1		; (given by the program)
+so2_views:	ds.l	1		; (given by the program : SO2's fourth part of the views' images, loop.i ship_view)
 ms_vec:		ds.l	3
 ms_tag:		ds.w	1
 w_made_on:	ds.b	1		; (weapons.i w_made)

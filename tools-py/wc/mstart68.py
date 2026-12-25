@@ -18,6 +18,8 @@ import state68
 
 ROOT = Path(__file__).resolve().parents[2]
 EXE = (ROOT / "orig/gog/WC2.EXE").read_bytes()
+EXES = (EXE, (ROOT / "orig/gog/SO1.EXE").read_bytes(), (ROOT / "orig/gog/SO2.EXE").read_bytes())   # (by campaign : FLIGHT.DAT's BASE, START ; BASE1,
+                                                                                                  #  START1 ; BASE2, START2)
 HD = ROOT / "build/campaign/hd"
 IN, OUT, CASES = HD / "MSTART.IN", HD / "MSTART.OUT", ROOT / "build/campaign/mstart68.json"
 
@@ -34,10 +36,10 @@ def records(b, size, at):
     return b"".join(at_place(b[o:o + size], at) for o in range(0, len(b) - size + 1, size))
 
 
-def start_piece():
+def start_piece(campaign=0):
     """START : longs, the offsets of its parts (from START), then the parts : MODULE.nnn's 7 blocks (mstart.MODULE : records made for
     their places), DIFFLEVL.000 block 0 (at 4340), the sizes of OBJECTS.VGA's blocks (longs), no_pilot, cockpits, flight_patch, the screens' font, flame_dir."""
-    m = mstart.base(EXE)
+    m = mstart.base(EXES[campaign])
     name = "module." + ms.number(m.w(0xC9AE), 3)
     parts = [records(ms.block(name, k), size, at) for k, (size, at, _) in enumerate(mstart.MODULE)]
     parts.append(at_place(ms.block("difflevl.000", 0)[:0x67], 0x4340))
@@ -75,7 +77,7 @@ def no_pilot():
     return bytes(mine.index(pil[j]) for j in range(NP_SIZE))
 
 
-COCKPITS = 8                                            # (PCSHIP.V00 to V07)
+COCKPITS = 42                                           # (PCSHIP.V00 to V41 : V15, Special Operations 1's ; V41, SO2's)
 CP_SIZE = 20 * 4
 
 
@@ -150,20 +152,24 @@ def flame_dir():
     return struct.pack(">H", len(e)) + head + body
 
 
-def base_piece():
-    return state68.convert(bytes(mstart.base(EXE).d))
+def base_piece(campaign=0):
+    return state68.convert(bytes(mstart.base(EXES[campaign]).d))
 
 
 def inputs(name):
     """The model's inputs of mission SSM (mstate.model's : the bench's gameflow words and seed)."""
     z = mstart.load(name)
     p = mstart.dgroup(z["pre"], z["base"]).tobytes()
-    return struct.unpack_from("<HH", p, 0x467F) + (p[mstart.GAMEFLOW:mstart.GAMEFLOW + 64], struct.unpack_from("<I", p, 0xA904)[0])
+    if mstart.SO1:                                      # (SO1's segment in WC2's layout)
+        import somap
+        import bench
+        p = somap.to_wc2(p, ROOT / "orig/gog" / mstart.NAME, int(z["base"]) + bench.DGROUP)
+    return struct.unpack_from("<HH", p, 0x467F) + (mstart.gameflow_of(p), struct.unpack_from("<I", p, 0xA904)[0])
 
 
 def model(name, stage):
     series, mission, gameflow, seed = inputs(name)
-    m = mstart.game_state(EXE, series, mission, gameflow, seed)
+    m = mstart.game_state(EXES[mstart.SO], series, mission, gameflow, seed)     # (BENCH_EXE=SO1.EXE : its missions, FLIGHT -DFL_CAMPAIGN=1)
     mstart.FAKED.clear()
     mstart.NEAR_FAKED.clear()
     mstart.STAGE = stage

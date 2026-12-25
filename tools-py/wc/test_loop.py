@@ -20,7 +20,7 @@ import start_state
 import weapons
 import instruments
 import sounds
-from test_flight import Original, Report, RETURN, SOUND, TABLES, gaps, what, classes, SCRIPT
+from test_flight import Original, Report, RETURN, SOUND, TABLES, gaps, what, classes, SCRIPT, wc2_range
 from test_flight_shake import shake
 from unicorn import UC_HOOK_CODE
 
@@ -300,7 +300,8 @@ def real_flames(o, nsteps, rnd, rep):
         loop.flames(m)
         loop.place_attached(m)
         s["seen"] += sum(m.w(f.TYPE + 2 * i) == 7 for i in range(10, loop.NVIEW))
-        g = gaps(d, m.d, SOUND + [(0xD100, 0xD200), (0xFE00, 0x10000)])   # (timer and keyboard interrupts, stack)
+        g = gaps(d, m.d, SOUND + [(0xD100, 0xD200)] + wc2_range(0xFE00, 0x10000))   # (timer and keyboard interrupts, the
+                                                                                     #  executable's stack in WC2's layout)
         rep.note("flames of each image, all the ships there", not g, what(d, d, m.d, g, []))
     for off, h in ((0x2FA32, begin), (0x101E1, end)):
         mu.hook_add(UC_HOOK_CODE, h, None, o.lin(off), o.lin(off))
@@ -322,6 +323,7 @@ def main():
         return Original(b)
     o = start()
     loop.flames_of = start_state.flame_tables()
+    loop.WINDOWS = start_state.cockpit()[1]                 # (the views of the cockpit : their windows)
     wrong = 0
     for title, g, k in (("1) functions, random states", functions, n), ("2) free flight", free_flight, steps), ("3) flames", real_flames, steps)):
         rep = Report()

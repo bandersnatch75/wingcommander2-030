@@ -18,6 +18,7 @@ import start_state
 import test_weapons as t
 import weapons as w
 from test_flight import Original, Report
+import test_flight
 
 # left out of the original : jumps, fighters launched, lists of navigation points, next wave
 AI = (0x3DB1E, 0x3E523, 0x3DD33, 0x44BC3)
@@ -74,6 +75,8 @@ def orders(m, rnd):
         m.sw(ai.WHO + k, some())
         m.sw(ai.PILOT + k, rnd.randint(0, 9))
         m.sw(ai.STYLE + k, rnd.randint(-1, 7))              # (-1 : no style)
+        if test_flight.OTHER and m.w(ai.STYLE + k) == -1 and (m.w(f.SIDE + k) != 0 or i == m.w(w.WINGMAN)):
+            m.sw(ai.STYLE + k, 0)                           # (its table's entry, C9EE - 81 : before C9B0, SO2 shifts that piece apart)
         m.sw(ai.MANOEUVRE + k, rnd.choice([-1, rnd.randint(0, 49), 9 if r() < 0.2 else 0]) if m.w(f.TYPE + k) >= 12 else -1)
         m.sb(ai.STAGE + i, rnd.choice([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13]))
         m.sw(ai.COUNT + k, rnd.choice([0, 1, 2, 3, 4, 8, 9, 10, 20, 25, 26, 46, 250, 271]))
@@ -153,6 +156,14 @@ def battle(m, rnd, _battle=t.battle):
                 for q in range(3):
                     m.sw(p + 10 * j + 3 + 2 * q, rnd.randint(-800, 800))
     orders(m, rnd)
+    for n in range(10):                                 # (a sector the mission does not have : no event read from it)
+        if not real_sector(m, n):
+            for e in range(3):
+                m.sb(ai.SECTORS + 101 * n + 0x37 + 3 * e, 0xFF)
+    v = m.w(0x441E)                                     # (the next wave, 0x32306 : read in sector 441C + 441E - 1, there if its
+    n = m.w(0x441C) + v - 1                             #  +1E is 441E ; SO2's empty sectors are zeros : wave 0 came from them)
+    if v != -1 and m.b(ai.SECTORS + 101 * n + 0x1E) == v & 0xFF and not (0 <= n < 10 and real_sector(m, n)):
+        m.sw(0x441E, -1)
     for i in range(10):                                 # (no weapon that does not exist)
         for j in range(m.b(w.SLOTS + w.SLOT * i)):
             p = w.SLOTS + w.SLOT * i + 10 * j
@@ -371,12 +382,23 @@ def leaders_placed(m, p):
     records : as in no mission, checked on the 48 starts)."""
     for _ in range(12):
         q = ai.PILOTS + 60 * p
-        if not 0 <= m.b(q + 0x1D) < 10:
+        if not 0 <= m.b(q + 0x1D) < 10 or not real_sector(m, m.b(q + 0x1D)):
             return False
         if m.b(q + 0x38) == -1:
             return True
         p = m.b(q + 0x38) & 0xFF
     return False
+
+
+def real_sector(m, n):
+    """Sector n's events possible (kinds 0, 1, 2 or none, ALTINT.b there) : SO2's first mission has 4 sectors, the others
+    zeros, read as an event of kind 0 from ALTINT.000, a file the copy does not have (the original stops)."""
+    r = ai.SECTORS + 101 * n
+    for e in range(r + 0x37, r + 0x40, 3):
+        kind, b = m.b(e) & 0xFF, m.b(e + 2) & 0xFF
+        if kind not in (0, 1, 2, 0xFF) or kind == 0 and not (bench.ROOT / f"orig/gog/GAMEDAT/ALTINT.{b:03d}").exists():
+            return False
+    return True
 
 
 def carrier(m, rnd):
@@ -398,6 +420,14 @@ def carrier(m, rnd):
             m.sw(f.SIDE + 2 * j, 1 if side != 1 else 0)
     if m.w(w.WINGMAN) not in range(10) or m.w(f.TYPE + 2 * m.w(w.WINGMAN)) == 0:
         m.sw(w.WINGMAN, -1)                             # (a launched fighter is never the wingman : no INTELSHP block 1)
+    intel = lambda c: (bench.ROOT / f"orig/gog/GAMEDAT/INTELSHP.{m.w(f.CLASSES + f.RECORD * c + 0x16):03d}").exists()
+    for j in range(10):                                 # (a fighter whose file has no INTELSHP, the player's own : SO2's first
+        if m.w(f.TYPE + 2 * j) == 12 and not intel(m.b(f.CLASS + j)):   #  mission's Broadsword : another fighter's class, the
+            c = next((c for c in range(48) if m.w(f.CLASSES + f.RECORD * c + 0x14) == 12 and intel(c)), None)  # launch loads it)
+            if c is not None:
+                m.sb(f.CLASS + j, c)
+            else:                                       # (none : a carrier that does not launch, 36h)
+                m.sw(f.W641E + 2 * i, 0x36)
     for j in range(10):
         if not -1 <= m.w(ai.STYLE + 2 * j) <= 4:
             m.sw(ai.STYLE + 2 * j, rnd.choice([-1, 0, 1, 2, 3, 4]))
@@ -487,7 +517,9 @@ def death(m, rnd):
     m.sb(0x6E8C + i, rnd.choice([-1, 3]))
     if rnd.random() < 0.3:
         m.sw(ai.PILOT + 2 * i, m.w(ai.WHO))
-    return [by, i]
+    if test_flight.OTHER:                               # (no next wave : its ships' orders are checked in the gameflow's words, W[CF98],
+        m.sw(0x441E, -1)                                #  left on the stack ; SO2's lie 4.8 KB under the call's stack, that its
+    return [by, i]                                      #  chain loading a wave's ships writes over : the original reads garbage)
 
 
 t.FUNCTIONS["music"] = (0x8293, lambda m, r: musical(m, r) or [], lambda m, a: sounds.music(m))

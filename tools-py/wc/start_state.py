@@ -17,23 +17,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 ROOT = Path(__file__).resolve().parents[2]
-SO1 = os.environ.get("BENCH_EXE", "").upper() == "SO1.EXE"
-DIR = ROOT / ("build/data/so1" if SO1 else "build/data")      # (SO1's states apart : the same names)
+SO = {"SO1.EXE": 1, "SO2.EXE": 2}.get(os.environ.get("BENCH_EXE", "").upper(), 0)   # (the campaign of BENCH_EXE)
+SO1 = SO > 0                                                # (a Special Operations : its states apart, build/data/soN : the same names)
+DIR = ROOT / (f"build/data/so{SO}" if SO1 else "build/data")
 FILE = DIR / "start.bin"
 IMAGES = FILE.with_suffix(".json")
 PALETTE = FILE.with_suffix(".pal")
 NOBJ = 70
-MISSION = (ROOT / "tools-py/wc/scripts" / ("so1_mission1.txt" if SO1 else "mission1.txt")).read_text()   # (BENCH_EXE=SO1.EXE : SO1's first flight)
+MISSION = (ROOT / "tools-py/wc/scripts" / (f"so{SO}_mission1.txt" if SO1 else "mission1.txt")).read_text()   # (BENCH_EXE=SO1.EXE : SO1's first flight)
 # state -> arguments of the original, script of the bench, cockpit, per view (front, right, left, rear) : its window (B16, B18, B1E,
 #   B20 of the original, 0x1018d) : width, height, left, top
 #   "lock" : first fight of the fifth series, in a ship with guided missiles and the lead sight
 FERRET = (None, MISSION, "PCSHIP.V00", [(320, 136, 0, 0), (320, 133, 0, 0), (320, 133, 0, 0), (320, 104, 0, 0)])
 BROADSWORD = (None, MISSION, "PCSHIP.V02", [(320, 116, 0, 0), (304, 101, 8, 43), (304, 101, 8, 43), (238, 135, 40, 18)])
 STATES = {"start": FERRET, "fight": FERRET, "jump": BROADSWORD,
-          "lock": ("Origin s2 m1" if SO1 else "Origin s5 m1",     # (SO1 : its mission in the same ship)
-                   "350 click 158 100\n+150 until pcship.v03 esc 150\n+260\n", "PCSHIP.V03",
+          "lock": (("Origin s5 m1", "Origin s2 m1", "Origin s3 m1")[SO],   # (SO1 : its mission in the same ship ; SO2 : PCSHIP.V41,
+                   f"350 click 158 100\n+150 until pcship.v{'41' if SO == 2 else '03'} esc 150\n+260\n", "PCSHIP.V03",  # missiles 13h, 40h)
                    [(320, 136, 0, 0), (320, 140, 0, 0), (320, 140, 0, 0), (320, 118, 0, 0)])}
-LEFT = ((2, 2), (9, 1))
+LEFT = () if SO1 else ((2, 2), (9, 1))                     # (the missions whose briefing's choice is on the left)
 MISSILES = [0xF, 0x10, 0x11, 0x12, 0x13]
 
 
@@ -43,7 +44,7 @@ def use(name):
     global FILE, IMAGES, PALETTE
     FILE = DIR / f"{name}.bin"
     if mission():
-        FILE = ROOT / f"build/campaign/data/{name[1:]}/{name}.bin"
+        FILE = ROOT / (f"build/campaign/data/so{SO}" if SO1 else "build/campaign/data") / name[1:] / f"{name}.bin"
     IMAGES, PALETTE = FILE.with_suffix(".json"), FILE.with_suffix(".pal")
 
 
@@ -55,7 +56,7 @@ def mission():
 
 def cockpit():
     """File of the cockpit, windows of its views."""
-    if mission():                                           # (the player's class : its file's number, + 16h ; a view's window : at the start
+    if mission() or SO1:                                    # (the player's class : its file's number, + 16h ; a view's window : at the start
         from container import blocks                        #  of its block of instruments, 4 + the view : 0x1018d)
         d = state()
         ship = f"PCSHIP.V{d[0x14BC + 243 * d[0x4B3C] + 0x16]:02d}"

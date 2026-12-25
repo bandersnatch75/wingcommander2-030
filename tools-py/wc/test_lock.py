@@ -17,7 +17,7 @@ import test_weapons as t
 import weapons as w
 from test_flight import Original, Report
 
-SCRIPT = "350 click 158 100\n+150 until pcship.v03 esc 150\n+260\n"         # (the ready room, then the cockpit)
+SCRIPT = start_state.STATES["lock"][1]                  # (the ready room, then the cockpit)
 DRAW = (0xDED6, 0xDEDA, 0xDEDE, 0xDEE2, 0xDEF6, 0xDF1E, 0xDED2, 0xDEEA)       # drawing functions of the driver
 STATS = {}
 

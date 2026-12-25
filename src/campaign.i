@@ -8,13 +8,13 @@
 ; The saved games : SAVEGAME.WC2, the original's file (9 records of 86h + 1538 bytes : used (word), names and counts (60h), comment (24h),
 ; the variables ; the last record : the current game, written before each flight and after it).
 ; Checked by the pixels of the original's screens : scripts/campaign.sh, tools-py/wc/check_menus.py.
-; The opening (0x469e0, the orchestra) : opening.i, before the first title. The transfer of a Wing Commander I pilot : cm_transfer (0x36dad). Special Operations 1 : CM_CAMPAIGN=1 (its menus, its transfer of a WC2 pilot) ; SO2 left out.
+; The opening (0x469e0, the orchestra) : opening.i, before the first title. The transfer of a Wing Commander I pilot : cm_transfer (0x36dad). Special Operations 1 : CM_CAMPAIGN=1 (its menus, its transfer of a WC2 pilot) ; Special Operations 2 : CM_CAMPAIGN=2 (SO1's menus ; its transfer : SAVEGAME.SO1's pilots, else SAVEGAME.WC2's).
 
 CM_NVARS	equ	769
-	ifnd	CM_CAMPAIGN		; the campaign (W[C9AE]) : 0 Wing Commander II, 1 Special Operations 1 (-DCM_CAMPAIGN=1 : its files
+	ifnd	CM_CAMPAIGN		; the campaign (W[C9AE]) : 0 Wing Commander II, 1 Special Operations 1, 2 the second (-DCM_CAMPAIGN=n : its files
 CM_CAMPAIGN	equ	0		;  STARTGLB.001, SAVEGAME.SO1 ; the gameflow's memory DATA\SCENE.IN : make_scene.py with CAMPAIGN=1)
 	endc
-	if	CM_CAMPAIGN=1
+	if	CM_CAMPAIGN>0
 CM_RANKS	equ	6			; (the ranks' texts : SO1.EXE's six)
 CM_RANK0	equ	5			; a new pilot's rank : SO1's colonel (0x36f58, 0x3708c ; WC2 : captain, 0x370f8, 0x37230)
 	else
@@ -420,6 +420,7 @@ cm_flight:
 	move.w	d0,-(sp)
 	V	3,d0
 	or.w	(sp)+,d0
+	or.w	#CM_CAMPAIGN<<12,d0		; (the campaign in its top 4 bits : FLIGHT's w_campaign, its BASE1 and START1)
 	bsr	cm_hex
 	move.l	sm_bank,d0			; the samples' bank (high, low ; sampler.i : FLIGHT's and FSCENE's)
 	swap	d0
@@ -1201,7 +1202,7 @@ cm_new_pilot:
 	endif
 	rts
 
-	if	CM_CAMPAIGN=1
+	if	CM_CAMPAIGN>0
 ; SO1's transfer (0x36cce in 0x369d5) : a pilot of Wing Commander II's SAVEGAME.WC2 (in the game's folder : no path, no game asked)
 ; -> d0.w = 1, 0 : none. Its 8 records of CM_REC read (word 0 not 0 : listed ; the names at 2) ; none : 0x369a5's message ; the list
 ; 0x35d2a (0x35b68's) ; the one chosen : his names, rank 5, his missions and kills (names + 41h, 43h), no first name asked.
@@ -1211,10 +1212,19 @@ cm_transfer:
 	move.w	#8*CM_REC/4-1,d0
 .z0:	clr.l	(a0)+
 	dbra	d0,.z0
+	if	CM_CAMPAIGN=2			; (SO2's 0x36e89 : SAVEGAME.SO1's pilots, else SAVEGAME.WC2's)
+	lea	n_so1,a0
+	lea	cm_saves,a1
+	move.l	#8*CM_REC,d1
+	bsr	cm_read_file
+	tst.l	d0
+	bne.s	.rd
+	endif
 	lea	n_wc2,a0
 	lea	cm_saves,a1
 	move.l	#8*CM_REC,d1
 	bsr	cm_read_file
+.rd:
 	lea	cm_saves,a0
 	lea	cm_tr_list,a1
 	moveq	#0,d1				; (the record)
@@ -1576,7 +1586,7 @@ cm_wld_read:
 cm_none:
 	bsr	cm_input_new
 .l:	bsr	cm_form
-	if	CM_CAMPAIGN=1			; (SO1's 0x369a5 : font 1, no cursor)
+	if	CM_CAMPAIGN>0			; (SO1's 0x369a5 : font 1, no cursor)
 	TXT	t_none,80,60,#CM_DIM
 	bsr	cm_present_bare
 	else
@@ -1653,7 +1663,7 @@ cm_pick:
 	moveq	#50,d1
 	bsr	.at
 	move.w	d6,d0
-	if	CM_CAMPAIGN=1
+	if	CM_CAMPAIGN>0
 	bsr	cm_tr_pilot			; (SO1 : a pilot of SAVEGAME.WC2 ; his rank : 81D2's, CAPT., whatever his)
 	lea	cm_line,a1
 	lea	t_s2,a0
@@ -2855,15 +2865,20 @@ n_continue:	dc.b	"CONTINUE.VGA",0
 n_adlib:	dc.b	"MUSIC.A00",0
 n_roland:	dc.b	"MUSIC.R00",0
 n_start:	dc.b	"GAMEDAT\STARTGLB.00",'0'+CM_CAMPAIGN,0	; (0x3c531 : the campaign's digit)
-	if	CM_CAMPAIGN=1
-n_saves:	dc.b	"SAVEGAME.SO1",0	; (SO1.EXE's)
+	if	CM_CAMPAIGN>0
+n_saves:	dc.b	"SAVEGAME.SO",'0'+CM_CAMPAIGN,0	; (SO1.EXE's, SO2.EXE's)
 n_wc2:	dc.b	"SAVEGAME.WC2",0	; (its transfer : Wing Commander II's pilots, 8220)
+n_so1:	dc.b	"SAVEGAME.SO1",0	; (SO2's transfer : Special Operations 1's pilots first)
 	else
 n_saves:	dc.b	"SAVEGAME.WC2",0
 	endif
 	if	CM_CAMPAIGN=1
 	include	"cmtext1.i"		; (SO1.EXE's : DATA\TEXTS1.DAT ; the transfer of a Wing Commander I pilot's texts t_nil there)
-	else
+	endif
+	if	CM_CAMPAIGN=2
+	include	"cmtext2.i"		; (SO2.EXE's : DATA\TEXTS2.DAT)
+	endif
+	if	CM_CAMPAIGN=0
 	include	"cmtext.i"		; (the texts of WC2.EXE : DATA\TEXTS.DAT, read into cm_texts at the start)
 	endif
 t_your:		dc.b	"your ",0
@@ -2878,7 +2893,7 @@ cm_prg8:	dc.b	"FLIGHT8.PRG",0
 t_menu:		dc.l	t_load,t_save,t_delete
 t_slots:	dc.l	t_loads,t_saves,t_deletes
 t_ranks:	dc.l	t_r0,t_r1,t_r2,t_r3,t_r4
-	if	CM_CAMPAIGN=1
+	if	CM_CAMPAIGN>0
 	dc.l	t_r5			; (SO1's colonel)
 	endif
 t_nil:	dc.b	0

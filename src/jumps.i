@@ -313,10 +313,14 @@ j_say:	movem.l	d0-d7/a0-a4,-(sp)
 ; music, its view, the player's AI flies him to the jump (order 6, step 1), the wingman too. Keeps every register.
 j_key:	movem.l	d0-d7/a0-a4,-(sp)
 	cmp.w	#$33,O_W641E(a5)
-	bne	.f
+	bne.s	.so2
 	tst.w	J_GOING(a5)
+	beq.s	.go0
+.so2:	cmp.w	#2,w_campaign		; (SO2 : the player's class of file 29h, PCSHIP.V41's ship, always)
 	bne	.f
-	moveq	#0,d0
+	cmp.w	#$29,CLASSES+$16(a5)
+	bne	.f
+.go0:	moveq	#0,d0
 	move.w	#$7d56,d4		; "Enemy near"
 .e:	cmp.w	#12,O_TYPE(a5,d0.w*2)
 	bne.s	.e1

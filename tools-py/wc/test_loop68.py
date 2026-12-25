@@ -535,16 +535,16 @@ def case(n, steps, seed):
 
 
 RADIO_MAX = 65536                                           # (room in loop_t.s)
-MISSION_MAX = 16384
+MISSION_MAX = 32768                                         # (loop_t.s)
 
 
 def mission_block():
-    """The mission's files (make_fly.mission_data)."""
+    """The mission's files (make_fly.mission_data), then in its last 64 bytes SO2's views (loop.so2_views : loop_t.s so2_views)."""
     sys.path.insert(0, str(ROOT / "tools-py"))
     import make_fly
     data = make_fly.mission_data()
-    assert len(data) <= MISSION_MAX, len(data)
-    return data.ljust(MISSION_MAX, b"\0")
+    assert len(data) <= MISSION_MAX - 64, len(data)
+    return data.ljust(MISSION_MAX - 64, b"\0") + loop.so2_views().ljust(64, b"\0")
 
 
 def radio_block():

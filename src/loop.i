@@ -186,6 +186,18 @@ flight_random3:
 .f:	rts
 
 ; d0.w = n -> d0.l = -n to n (0x4037f). Destroys d1-d4.
+so2_spread:
+	move.w	ls_d,d0
+	and.w	#$fffe,d0
+	bsr	flight_random
+	ext.l	d0
+	moveq	#0,d1
+	move.w	ls_d,d1
+	sub.l	d1,d0
+	asr.l	#1,d0
+	ext.l	d0
+	rts
+
 random_sign:
 	move.w	d0,-(sp)
 	add.w	d0,d0
@@ -382,19 +394,19 @@ keys_step:
 	move.b	.views-$3b(pc,d0.w),d0
 	bra	change_view
 .nv:	cmp.b	#$0d,d0
-	beq.s	.plus
+	beq	.plus
 	cmp.b	#$0c,d0
-	beq.s	.minus
+	beq	.minus
 	cmp.b	#$4e,d0
-	beq.s	.plus
+	beq	.plus
 	cmp.b	#$4a,d0
-	beq.s	.minus
+	beq	.minus
 	cmp.b	#$0e,d0
-	beq.s	.stop
+	beq	.stop
 	cmp.b	#$0f,d0
-	beq.s	.tab
+	beq	.tab
 	cmp.b	#$37,d0
-	beq.s	.tab
+	beq	.tab
 	cmp.b	#$39,d0
 	beq	w_trigger
 	tst.w	d7			; a key held, or the one of the step before : once
@@ -409,6 +421,12 @@ keys_step:
 	beq	w_weapon_key
 	cmp.b	#$12,d0			; Ctrl+E : the ejection (eject.i)
 	beq	ej_key
+	tst.b	loop_cheats		; Ctrl+I, Ctrl+K : the cheats (the program's choice : never in the tests)
+	beq.s	.r
+	cmp.b	#$17,d0
+	beq	cheat_invulnerable
+	cmp.b	#$25,d0
+	beq	cheat_kill
 .r:	rts
 .out:	cmp.b	#$43,d0			; F5, F6, F7, F8, F9 : the views from outside (views.i ; d1 : F8 and F9 once)
 	bhi	.f
@@ -685,6 +703,8 @@ cockpit:
 	beq.s	.n
 	bsr	rd_talk_end
 .n:	move.w	(sp)+,d0
+	cmp.b	$b24(a5),d0		; (this picture there already : only the window drawn again, 0x5a69)
+	beq.s	.same
 	move.b	d0,$b24(a5)
 	cmp.w	#6,d0			; (6 : 0x1018d(5))
 	bne.s	.b
@@ -722,6 +742,7 @@ cockpit:
 	bsr	in_screens
 	moveq	#0,d0
 	bra	loop_cockpit
+.same:	rts
 
 ; --- scenery ------------------------------------------------------------------------------------------
 ; d0.w = s : becomes a grain of dust, born at this step (0x2bf7c). Destroys d1.
@@ -964,12 +985,19 @@ scenery_objects:
 	bsr	flight_random3
 	add.w	G_NEAR(a5),d0
 .d:	move.w	d0,ls_d
-	lsr.w	#1,d0
+	cmp.w	#2,w_campaign		; (SO2 : (random(d & ~1) - d) / 2, the random number signed)
+	bne.s	.wc2
+	bsr	so2_spread
+	move.l	d0,ls_r
+	bsr	so2_spread
+	bra.s	.spread
+.wc2:	lsr.w	#1,d0
 	move.w	d0,-(sp)
 	bsr	random_sign
 	move.l	d0,ls_r
 	move.w	(sp)+,d0
 	bsr	random_sign
+.spread:
 	moveq	#8,d5
 	tst.l	ls_w+8
 	bgt.s	.k
@@ -1440,7 +1468,23 @@ ship_view:
 	move.w	pj_n,d5
 	move.w	O_TYPE(a5,d4.w*2),d7
 	move.w	O_W641E(a5,d4.w*2),d6
-	cmp.w	#11,d7			; missiles : + $3e ; big ships : + $7c
+	moveq	#0,d2			; (SO2's files SHIP.V48 : its own views, V49 : no turn ; d2 : that file, else 0)
+	cmp.w	#2,w_campaign
+	bne.s	.g0
+	move.w	d6,d2			; (a ship : its file's number)
+	cmp.w	#12,d7
+	blt.s	.gk
+	move.w	d0,d1
+	move.w	d4,d0
+	bsr	w_rec
+	move.w	d1,d0
+	move.w	$16(a0),d2
+.gk:	cmp.w	#$30,d2
+	beq.s	.g0
+	cmp.w	#$31,d2
+	beq.s	.g0
+	moveq	#0,d2
+.g0:	cmp.w	#11,d7			; missiles : + $3e ; big ships : + $7c
 	beq.s	.g1
 	bgt.s	.g2
 	cmp.w	#12,d6
@@ -1450,8 +1494,20 @@ ship_view:
 .g2:	cmp.w	#14,d7
 	bne.s	.h
 	add.w	#$7c,d5
-.h:	move.b	T_IMAGE(a5,d5.w),d3
+	cmp.w	#$30,d2
+	bne.s	.h
+	add.w	#$3e,d5
+.h:	cmp.w	#$ba,d5
+	blo.s	.hw
+	move.l	so2_views,a0		; (SO2's fourth part : loop.so2_views)
+	move.b	-$ba(a0,d5.w),d3
 	ext.w	d3
+	bra.s	.hs
+.hw:	move.b	T_IMAGE(a5,d5.w),d3
+	ext.w	d3
+	tst.w	d2
+	bne.s	.hs
+	tst.w	d3
 	bne.s	.h1
 	add.w	#90,d0
 .h1:	cmp.w	#$24,d3
@@ -1459,6 +1515,12 @@ ship_view:
 	cmp.w	#11,d7
 	beq.s	.h2
 	sub.w	#90,d0
+	bra.s	.h2
+.hs:	cmp.w	#$30,d2			; (SO2 : V48's view 3Dh turned)
+	bne.s	.h2
+	cmp.w	#$3d,d3
+	bne.s	.h2
+	add.w	#90,d0
 .h2:	ext.l	d0
 	divs.w	#360,d0
 	swap	d0
@@ -1466,8 +1528,11 @@ ship_view:
 	bpl.s	.h3
 	add.w	#360,d0
 .h3:	move.w	d0,O_ANGLE(a5,d4.w*2)
+	moveq	#0,d0
+	cmp.w	#$ba,d5			; (SO2's fourth part : no mirror)
+	bhs.s	.h4
 	move.b	T_MIRROR(a5,d5.w),d0
-	ext.w	d0
+.h4:	ext.w	d0
 	lsl.w	#4,d0
 	move.w	d0,O_MIRROR(a5,d4.w*2)
 	cmp.w	#$33,d6
@@ -1496,6 +1561,60 @@ ship_view:
 	bsr	rd_talk_end
 .x:	movem.l	(sp)+,d0-d7/a0-a4
 .f:	rts
+
+; --- cheats (ours, as Wing Commander 030's : Ctrl+I, Ctrl+K ; a message on screen 1 says what they did) ----------------------
+; Ctrl+I : the player invulnerable, or not any more : the original's own switch, C0 (0 : no damage for him, he does not die :
+; weapons.i w_damage, w_destroyed).
+cheat_invulnerable:
+	move.w	SHIFTS(a5),d1
+	and.w	#EJ_CTRL,d1
+	beq.s	.f
+	lea	cheat_t_on(pc),a1
+	tst.w	G_MORTAL(a5)
+	seq	d1
+	and.w	#1,d1
+	move.w	d1,G_MORTAL(a5)
+	beq.s	.s
+	lea	cheat_t_off(pc),a1
+.s:	bra.s	cheat_say
+.f:	rts
+; Ctrl+K : the player's target destroyed, a ship of another side (1 to 9 : the ships' arrays), not already dying ; by the player, as a
+; shot of his would (w_destroy : the score, the kill) ; an ace's second life and chance not given (its skill taken off first).
+cheat_kill:
+	move.w	SHIFTS(a5),d1
+	and.w	#EJ_CTRL,d1
+	beq.s	.f
+	move.b	O_TARGET(a5),d0
+	ext.w	d0
+	ble.s	.f
+	cmp.w	#10,d0
+	bhs.s	.f
+	cmp.w	#12,O_TYPE(a5,d0.w*2)
+	blt.s	.f
+	cmp.w	#9,O_STATE(a5,d0.w*2)
+	beq.s	.f
+	move.w	O_SIDE(a5,d0.w*2),d1
+	cmp.w	O_SIDE(a5),d1
+	beq.s	.f
+	movem.l	d2-d7/a0-a4,-(sp)
+	clr.w	O_SKILL(a5,d0.w*2)
+	moveq	#0,d1
+	bsr	w_destroy
+	movem.l	(sp)+,d2-d7/a0-a4
+	lea	cheat_t_kill(pc),a1
+	bra.s	cheat_say
+.f:	rts
+; a1 = our text : on screen 1 (the original's text buffer, W[8F3] ; jumps.i j_say).
+cheat_say:
+	move.w	$8f3(a5),d4
+	lea	(a5,d4.w),a0
+.c:	move.b	(a1)+,(a0)+
+	bne.s	.c
+	bra	j_say
+cheat_t_on:	dc.b	"INVULNERABILITY ON",0
+cheat_t_off:	dc.b	"INVULNERABILITY OFF",0
+cheat_t_kill:	dc.b	"TARGET DESTROYED",0
+	even
 
 ; d0.w = class : a fighter's (0 to 6, type 12 in its record) -> d0.w = the number of its SHIP.Vnn (record + 16h), else -1 ; N = 1 :
 ; not a fighter. (0x312fd loads a fighter's images, target picture, flames and record from its file when a wave arrives : what
@@ -1747,6 +1866,7 @@ loop_list:	ds.w	NOBJ+1
 loop_held:	ds.b	128		; keys held (PC codes), steps since the press
 loop_age:	ds.b	128
 loop_alt:	ds.b	1
+loop_cheats:	ds.b	1		; Ctrl+I, Ctrl+K on (fly.s ; not the tests' programs)
 loop_pause:	ds.b	1		; P : 1 the pause with its box, 2 without (Ctrl+P) ; the program pauses, then clears it
 loop_pblock:	ds.b	1		; (P held : once)
 		even
