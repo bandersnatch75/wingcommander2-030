@@ -421,6 +421,7 @@ t.WEAPONS, t.FUNCTIONS = t.FUNCTIONS, {k: (o, a, (lambda g: lambda m, x: g(m, x[
 t.FUNCTIONS["shooting"] = (0x2E854, pair, lambda m, a: ai.shoot(m, a[0], a[1]))
 t.FUNCTIONS["shooting, aimed"] = (0x2E854, aiming, lambda m, a: ai.shoot(m, a[0], a[1]))
 t.FUNCTIONS["place of a pilot"] = (0x41473, lambda m, rnd: [rnd.randint(-1, 11), ai.GOAL], lambda m, a: ai.where_is(m, *a))
+t.test_flight.WORK.add(ai.GOAL)                                     # (that argument : an offset of the data segment)
 
 
 
@@ -490,7 +491,7 @@ def to_the_point(o, rnd, point=(70000, 30000)):
         for i in range(2, 10):                              #  class is given to the enemies)
             if m.w(f.TYPE + 2 * i) == 13:
                 w.remove(m, i)
-    o.b.mu.mem_write(o.ds, bytes(m.d))
+    o.put(bytes(m.d))
     for _ in range(400):
         o.b.tick()
         m = f.Mem(o.b.dgroup(), t.TABLES)

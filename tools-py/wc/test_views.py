@@ -239,12 +239,13 @@ def flight(o, nsteps, rnd, rep):
         w.asked.clear()
         ai.asked.clear()
         loop.asked.clear()
+        got = b.dgroup()
+        m.d[0xD130:0xD134] = got[0xD130:0xD134]             # (the clock as the call ended : it may tick during it, a blink's phase)
         if s["name"] == "view":
             loop.change_view(m, *s["args"])
         else:
             loop.camera(m)
-        got = b.dgroup()
-        g = gaps(got, m.d, mask(m) + [(s["sp"] - 0x2000, s["sp"] + 8)])
+        g = gaps(got, m.d, mask(m) + t.test_flight.wc2_range(s["sp"] - 0x2000, s["sp"] + 8))
         label = f"{s['name']} {list(s['args'])}" if s["name"] == "view" else f"camera {m.w(VIEW)}"
         s["kinds"][label] = s["kinds"].get(label, 0) + 1
         s["n"] += 1
@@ -262,7 +263,7 @@ def flight(o, nsteps, rnd, rep):
         m = f.Mem(b.dgroup(), t.TABLES)
         if m.w(w.MISSILES) == -1:
             w.next_missile(m)
-            mu.mem_write(o.ds, bytes(m.d))
+            o.put(bytes(m.d))
     t0 = b.ticks
     keys = ["f5", "f5", "f6", "f7", "f9", "f9", "f1", "t"] + (["f8", "enter", "enter", "enter", "l"] if MISSILES else [])
     while s["n"] < nsteps and b.ticks < t0 + 30 * nsteps and b.done is None:

@@ -37,7 +37,7 @@ def wingman(m, i):
     n = 8 if m.l(0x39B9) else 4
     m.sw(w.SPIN + k, n)
     m.sw(0xC406 + k, n)
-    m.sb(0x7605 + 60 * m.w(0x6E1E + k), 3)
+    m.sb((0x7605 + 60 * m.w(0x6E1E + k)) & 0xFFFF, 3)   # (16 bits : a ship without pilot, -1, writes 75C9h)
     w.fireball(m, i)
     w.blast(m, m.w(w.record(m, i) + 0x28), i)
     if m.w(w.SCREEN_X + k) != w.m16(w.HIDDEN):

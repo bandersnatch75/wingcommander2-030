@@ -215,6 +215,7 @@ KEY, PREVIOUS, SHIFTS = 0x43C0, 0x43C1, 0xD148
 CURSOR_USED = 0xDC
 DAMAGE = 0x468D                                         # bytes : damage of the player's systems
 RANDOM, RANDOM3 = 0x0B12, 0xA904
+CAMPAIGN = 0                                            # the executable modelled : 0 WC2.EXE, 1 SO1.EXE (its own changes : docs/analysis.md)
 CLASSES, RECORD = 0x14BC, 0xF3                          # records of the classes
 C_SPEED, C_ACC, C_YAW, C_PITCH, C_ROLL = 0x2A, 0x32, 0x36, 0x38, 0x3A
 

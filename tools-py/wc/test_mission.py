@@ -102,6 +102,16 @@ def waves(o, rep, n, rnd):
             check(o, rep, name, off, [], model, m.d)
 
 
+def wc2_sp(b):
+    """The stack pointer (SS = DS ; the executable's offset)."""
+    return b.r('sp')
+
+
+def below(sp):
+    """The stack's bytes the original may have changed, under sp and its return address, in WC2's layout."""
+    return t.test_flight.wc2_range(sp - 0x800, sp + 2)
+
+
 def journey(o, rep, points, label):
     """The player put at each point in turn, the original's own flight run : each sector it enters (0x32021, called at
     0x7284 every 32 steps) caught before and after, the model run on the state before."""
@@ -111,7 +121,7 @@ def journey(o, rep, points, label):
 
     def before(*_):
         k = int.from_bytes(mu.mem_read(b.r('ss') * 16 + b.r('sp'), 2), "little")
-        caught.append([k, b.r('sp'), b.dgroup()])
+        caught.append([k, wc2_sp(b), b.dgroup()])
 
     def after(*_):
         if caught and len(caught[-1]) == 3:
@@ -122,7 +132,7 @@ def journey(o, rep, points, label):
     for p in points:
         m = f.Mem(b.dgroup(), t.TABLES)
         m.svec(f.POS, [c << 8 for c in p])
-        mu.mem_write(o.ds, bytes(m.d))
+        o.put(bytes(m.d))
         n = len(caught)
         for _ in range(300):
             b.tick()
@@ -138,7 +148,7 @@ def journey(o, rep, points, label):
         except mi.NotModelled as e:
             rep.note(f"journey ({label}) (not modelled)", False, (k, str(e)))
             continue
-        g = gaps(norm(got), norm(m.d), SOUND + CLOCK + MASKED + [(sp - 0x800, sp + 2), (0xA801, 0xA805)])   # (the sequencer, by the clock)
+        g = gaps(norm(got), norm(m.d), SOUND + CLOCK + MASKED + below(sp) + [(0xA801, 0xA805)])   # (the sequencer, by the clock)
         if g and DEBUG and DEBUG in "journey":
             print("journey", k, "gaps :", " ".join(f"{x:04x}:{d[x]:02x}>{got[x]:02x}/{m.d[x]:02x}" for x in g[:200]))
         rep.note(f"journey ({label}), sectors entered", not g, (k, [(f"{x:04x}", d[x], "->", got[x], "model", m.d[x]) for x in g[:14]]))
@@ -155,7 +165,7 @@ def field_journey(o, rep, k, label, ticks=1500):
     def hook(name, first):
         def h(*_):
             if first:
-                caught.append([name, b.r('sp'), b.dgroup()])
+                caught.append([name, wc2_sp(b), b.dgroup()])
             elif caught and caught[-1][0] == name and len(caught[-1]) == 3:
                 caught[-1].append(b.dgroup())
         return h
@@ -165,7 +175,7 @@ def field_journey(o, rep, k, label, ticks=1500):
         mu.hook_add(UC_HOOK_CODE, h, None, a, a)
     m = f.Mem(b.dgroup(), t.TABLES)
     m.svec(f.POS, m.vec(mi.sector(k) + 0x1F))
-    mu.mem_write(o.ds, bytes(m.d))
+    o.put(bytes(m.d))
     for _ in range(ticks):
         b.tick()
     inside = []
@@ -181,7 +191,7 @@ def field_journey(o, rep, k, label, ticks=1500):
             continue
         if m.w(fi.FIELD):
             inside.append(bytes(d))
-        g = gaps(norm(got[0]), norm(m.d), SOUND + CLOCK + MASKED + [(sp - 0x800, sp + 2), (0xA801, 0xA805)])
+        g = gaps(norm(got[0]), norm(m.d), SOUND + CLOCK + MASKED + below(sp) + [(0xA801, 0xA805)])
         if g and DEBUG and DEBUG in "field journey":
             print("field journey", name, "gaps :", " ".join(f"{x:04x}:{d[x]:02x}>{got[0][x]:02x}/{m.d[x]:02x}" for x in g[:200]))
         rep.note(f"field journey ({label}), {name}" + (" in an area" if m.w(fi.FIELD) else ""), not g,
@@ -236,6 +246,15 @@ def areas_calls(o, rep, states, n, rnd):
         check(o, rep, "areas", 0x43A8B, [], fi.areas, m.d)
 
 
+def centres(o):
+    """The centres of the sectors of the mission flown (SO1 : instead of mission 1's places), the player's own last."""
+    m = f.Mem(o.b.dgroup(), t.TABLES)
+    ks = [k for k in range(10) if m.b(mi.sector(k) + 0x2B) or m.b(mi.sector(k) + 0x2C)]
+    now = m.w(mi.SECTOR)
+    return [tuple(c >> 8 for c in m.vec(mi.sector(k) + 0x1F)) for k in ks if k != now] + \
+        [tuple(c >> 8 for c in m.vec(mi.sector(now) + 0x1F))]
+
+
 def main():
     n, seed = [int(sys.argv[k]) if len(sys.argv) > k else v for k, v in ((1, 10), (2, 1))]
     rnd = random.Random(seed)
@@ -244,7 +263,15 @@ def main():
     o = t.start()
     if FUNCTION in ("", "field"):
         o = t.start()
-        states = field_journey(o, rep, 2, "mission 1")
+        if t.test_flight.OTHER:                             # (SO1 : the first sector of its mission 1 with an area)
+            m = f.Mem(o.b.dgroup(), t.TABLES)
+            for k in [k for k in range(10) if m.b(mi.sector(k) + 0x2B) or m.b(mi.sector(k) + 0x2C)]:
+                states = field_journey(o, rep, k, "mission 1")
+                o = t.start()
+                if states:
+                    break
+        else:
+            states = field_journey(o, rep, 2, "mission 1")
         o = t.start()
         if states:
             field_chains(o, rep, states, n, rnd)
@@ -256,7 +283,8 @@ def main():
             return 0
         o = t.start()
     enters(o, rep, n, rnd, "start")
-    journey(o, rep, [(70000, 0, 30000), (-10000, 0, 70000), (-80000, 0, 40000), (0, 0, 0), (70000, 0, 30000)], "mission 1")
+    journey(o, rep, centres(o) if t.test_flight.OTHER else
+            [(70000, 0, 30000), (-10000, 0, 70000), (-80000, 0, 40000), (0, 0, 0), (70000, 0, 30000)], "mission 1")
     start_state.use("lock")
     o = Original(start_state.run())
     import radio
@@ -264,7 +292,7 @@ def main():
     test_ai.to_the_point(o, random.Random(1), (-40000, 55000))
     enters(o, rep, n, rnd, "lock")
     waves(o, rep, n, rnd)
-    journey(o, rep, [(70000, 0, 45000), (15000, 0, 90000), (0, 0, 0), (-40000, 0, 55000)], "lock")
+    journey(o, rep, centres(o) if t.test_flight.OTHER else [(70000, 0, 45000), (15000, 0, 90000), (0, 0, 0), (-40000, 0, 55000)], "lock")
     wrong = rep.show("sectors and waves")
     print("total :", wrong, "gap(s)")
     return 1 if wrong else 0

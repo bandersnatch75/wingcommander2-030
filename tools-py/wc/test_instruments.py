@@ -270,7 +270,7 @@ def main(steps=600, seed=1, damage=0):
                 test_lock.chase(m, rnd) if n[0] % 45 % 12 == 0 else None
             for at, v in test_ai.armoured(m):               # (everybody lasts)
                 m.d[at:at + len(v)] = v
-            b.mu.mem_write(o.ds, bytes(m.d))
+            o.put(bytes(m.d))
         m = flight.Mem(bytearray(b.dgroup()), TABLES)
         if os.environ.get("LINES") and n[0] >= 3 and m.l(radio.LINE) == 0 and m.w(radio.LINE_TIME) == 0:   # (LINES=1 : random
             # texts on the message line, when there is none : the original draws on the cockpit when the line changes)
@@ -283,9 +283,9 @@ def main(steps=600, seed=1, damage=0):
             m.sw(radio.LINE + 2, o.ds >> 4)
             m.sw(radio.LINE_TIME, rnd.choice([1, 3, 10]))
             m.sw(radio.LINE_COLOUR, rnd.choice([15, 0x47]))
-            b.mu.mem_write(o.ds, bytes(m.d))
+            o.put(bytes(m.d))
         if damage and n[0] >= 3 and n[0] % 5 == 0:
-            b.mu.mem_write(o.ds, hurt(b.dgroup(), rnd, damage > 1 and n[0] == 5))
+            o.put(hurt(b.dgroup(), rnd, damage > 1 and n[0] == 5))
         entry[0] = b.dgroup()
 
     b.mu.hook_add(UC_HOOK_CODE, begin, None, o.lin(0x6658), o.lin(0x6658))

@@ -792,11 +792,14 @@ DEEPEST = 24
 def destroy(m, i, by):
     """0x2e530 : end of object i ; by : what destroyed it (-1 : nothing known). 1 : it is the end of it."""
     m.sw(0x70A8 + 2 * i, 2)
-    if m.w(0x7D16):
+    so = f.CAMPAIGN == 1                                # (SO1 : 7D16 counts the depth of the destructions ; the marks cleared
+    if (m.w(0x7D16) == 0) if so else m.w(0x7D16):       #  at the first, an object already exploding (state 9) left alone)
         for j in range(70):
             m.sb(0xC4D2 + j, 0)
-    m.sw(0x7D16, 0)
-    if m.b(0xC4D2 + i):
+    m.sw(0x7D16, m.w(0x7D16) + 1 if so else 0)
+    if m.b(0xC4D2 + i) or (so and m.w(STATE + 2 * i) == 9):
+        if so:
+            m.sw(0x7D16, m.w(0x7D16) - 1)
         return 1                                        # (already at it : a chain of explosions)
     if chain.depth == 0:
         chain.cut = False
@@ -807,7 +810,7 @@ def destroy(m, i, by):
     chain.depth += 1
     out = destroyed(m, i, by)
     chain.depth -= 1
-    m.sw(0x7D16, 1)
+    m.sw(0x7D16, m.w(0x7D16) - 1 if so else 1)
     return out
 
 
@@ -907,7 +910,7 @@ def explode(m, i):
         n = 8 if m.l(0x39B9) else 4
         m.sw(SPIN + k, n)
         m.sw(0xC406 + k, n)
-        m.sb(0x7605 + 60 * m.w(0x6E1E + k), 3)
+        m.sb((0x7605 + 60 * m.w(0x6E1E + k)) & 0xFFFF, 3)   # (16 bits : a ship without pilot, -1, writes 75C9h)
         if t >= 13:
             for _ in range(4):
                 small_explosion(m, i)
@@ -1271,8 +1274,8 @@ def systems(m, side, n, i, owner, by):
             n -= 1
             m.sb(0x67B6 + i, -1)
         elif s == 0:
-            lose_control(m, i)
-            n -= 1
+            if lose_control(m, i) or f.CAMPAIGN != 1:   # (SO1 : a hit that finds no stabiliser left does not count)
+                n -= 1
         elif s == 6 and side == 0 and m.b(0x67AC + i) < 5:
             n -= 1
             m.sb(0x67AC + i, m.b(0x67AC + i) + 1)
@@ -1326,18 +1329,21 @@ def rally(m, i):
 
 def lose_control(m, i):
     """0x2d0a9 : a stabiliser lost (6E82 : 4 of them) ; the ship may spin, 30 to 50 steps ; the player without any left :
-    the end."""
+    the end. Its result (SO1 looks at it) : 0 when none was left."""
     a = 0x6E82 + i
     if m.b(a) <= 0:
-        return
+        return m.b(a)
     m.sb(a, m.b(a) - 1)
     if m.b(a) == 0:
-        if i == 0 and m.w(0xC0) and m.w(0x86E6) == 0:
+        if i:
+            return 0                                    # (another ship : the count read, 0)
+        if m.w(0xC0) and m.w(0x86E6) == 0:
             m.sw(END, 4)
-        return
+        return -1
     if not recovers(m, i) and i:
         m.sw(SPIN + 2 * i, m.random(20) + 30)
         f.set_state(m, i, 8)
+    return m.b(a)
 
 
 def engine_damage(m, i, n=1):
@@ -1414,8 +1420,8 @@ def systems_player(m, side, n, owner, by):
         elif s == 4:
             m.sb(0x67C0, m.b(0x67C0) + 1)
             if m.b(0x67C0) == 1:
-                lose_control(m, 0)
-                n -= 1
+                if lose_control(m, 0) or f.CAMPAIGN != 1:   # (SO1 : as in systems)
+                    n -= 1
             elif m.w(r + 0x26) < m.b(0x67C0):
                 return destroy(m, 0, by)
         elif s == 7:

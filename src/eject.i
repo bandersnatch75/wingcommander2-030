@@ -45,9 +45,13 @@ ej_wingman:
 	move.w	d0,O_SPIN(a5,d7.w*2)
 	move.w	d0,O_DEPART(a5,d7.w*2)
 	move.w	O_PILOT(a5,d7.w*2),d1
-	mulu.w	#60,d1
-	lea	(a5,d1.l),a0
-	move.b	#3,$7605(a0)
+	mulu.w	#60,d1			; (the PC's 16 bits : pilot -1, a ship without one, writes 75C9h)
+	add.w	#$7605,d1
+	and.l	#$ffff,d1
+	cmp.w	#$75c9,d1		; (that byte : the high one of a word in the 68000's order, AI record 9)
+	bne.s	.pm
+	subq.w	#1,d1
+.pm:	move.b	#3,(a5,d1.l)
 	move.w	d7,d0
 	bsr	w_fireball
 	move.w	d7,d0			; (its class may have changed : the ship is its own explosion)

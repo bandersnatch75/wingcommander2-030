@@ -893,6 +893,32 @@ scripts/loop68_test.sh` (0 gap).
   afterburner key (RANDOM3 off by one and a sound not played : 2 calls in 7), motion and rotations (objects 9 and 7 : POS, SPEED,
   RIGHT... the map of the objects' tables, or SO1), speed max / acceleration (1 case in 40 : a class), the cursor's copy (CFDE)
   after the mouse. Each : a change of SO1 or the map, to tell apart before porting.
+  **Then (same day) : 0 gap for test_flight, test_loop, test_weapons, test_ai, test_eject, test_lock, test_views, test_instruments
+  (words and pixels) ; test_mission and test_jumps : below.** What the gaps were :
+  - *The map* : code points aligned with a table's base of another index (0xc9b0 at -3D50h between -12Eh and -130h : the AI's
+    decision table C9EE lost) : a point far (800h) from two close neighbours dropped ; difflib's blocks cut at the code points that
+    contradict them instead of dropped whole ; their zero bytes kept where the code agrees. Twin functions (the same code but a
+    number : 0x4231a left, 0x4237a right) matched to one : shared out in order (`somap.pairs`).
+  - *Pointers* (`somap.POINTERS`, near ; `FAR`, far, translated when their segment is the data segment's) : the AI's skill lists
+    8E66, the first 10 ships' callsigns 6EA0, the screens' fields (B200, B20F ; texts B20B, B21A), the gameflow's variables CF98,
+    the area the player is in 44C9, the view's window B22, the navigation points' names (44F5, 44F7), the cockpit's number
+    fields B346 ; offsets given as arguments : `test_flight.WORK` (a set a test adds to : `ai.GOAL` for test_ai).
+  - *The bench* : `Original.put(d)` (data in WC2's layout written to SO1's), `Original.dsa(off)` ; the overlays searched in memory are
+    the executable's three matching WC2's (the others for SEGMENTS only), a copy found checked on 64 bytes ; the stack masked in
+    WC2's layout (`test_flight.wc2_range`) ; `test_mission` flies to the mission's own sector centres and finds its own area under
+    SO1 ; the state "lock" is SO1's series 2 mission 1 (the same PCSHIP.V03) ; `TRACE_BLOCKS=1` : the last blocks of a call that does
+    not return ; `STACK=adr`, `CALLER=adr,...` (test_weapons) ; `CALLERS_EXE` (callers.py) ; SO1's start states in `build/data/so1`.
+    test_views : the model reads the clock as the call ended (a tick during it crossed a blink's phase).
+  - *Real changes of SO1* (modelled behind `flight.CAMPAIGN == 1`, not yet in the 68030) : `destroy` 0x2e530 (W[7D16] a depth
+    counter : the marks cleared at 0 ; 1 at once when marked or `STATE == 9`) ; `systems` 0x2d23b / `systems_player` 0x2d6c9 (the hit
+    count goes down only if `lose_control` 0x2d0a9 returns non-zero : 0 for another ship reaching 0, -1 for the player) ; `follow`
+    0x3cbc5 (no wingman, 468B = -1 : a ship in formation that is not the wingman calls `patience` 0x3cb83 at once, not after the
+    countdown). The other code differences seen were the compiler's (runtime helpers inlined, jump tables, a record's base).
+  - *A bug of the port found on the way* : the pilot's record `0x7605 + 60 * pilot` with pilot -1 must wrap on 16 bits (weapons,
+    eject, jumps models ; src/weapons.i, eject.i, jumps.i : `and.l #$ffff`, the 68000-order word at 75C8 ; not yet assembled).
+  - *Left* : test_jumps "player jump (original)" (0x308e0) under SO1 : the bench enters an overlay with a segment that makes a near
+    call wrap (cs 4080 for file 0x435bc) : the bench's, not SO1's ; test_mission : two of mission 2-1's sector centres where the
+    original enters no sector within 300 images.
 - **CAMP's tests and the scenes' events** (fixed the same day) : `cm_test` dropped a scene's events left when the title polled
   between its click and the introduction's first scene (a menu's poll) : the Escapes were thrown away before the introduction ran ;
   now only once a scene has polled since the last event.

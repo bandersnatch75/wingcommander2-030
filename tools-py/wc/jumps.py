@@ -116,7 +116,7 @@ def life_end(m, i):
         if m.w(SIDE + k) == 2:
             return
         if i != 0 and i != m16(m.w(WINGMAN)):
-            m.sb(0x7605 + 60 * m16(m.w(PILOT + k)), 2)
+            m.sb((0x7605 + 60 * m.w(PILOT + k)) & 0xFFFF, 2)
             w.remove(m, i)
             if not m.w(0x8FCB):
                 recorder(m, i, 1)

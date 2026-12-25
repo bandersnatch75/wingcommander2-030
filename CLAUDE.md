@@ -235,7 +235,10 @@ explain the choices to the owner in French.
   `tools-py/wc/somap.py func|data ADR` : WC2's addresses -> SO1's, `-2` SO2's ; `somap.py diff` : the functions whose code differs ; `CAMPAIGN=1` for make_scene.py -1, scene.sh, test_scenevm.py, scene68_test.sh,
   campaign.sh : SO1's introduction and menus in CAMP, `-DCM_CAMPAIGN=1`, SO1's texts `CAMPAIGN=1 make_cmtext.py` -> cmtext1.i, `DATA\TEXTS1.DAT` ;
   its transfer of a WC2 pilot : `scripts/so1_transfer_test.sh`, `tools-py/wc/so1_transfer.py` ; `DECOMP_EXE=orig/gog/SO1.EXE decomp.py ADR` ; `somap.py show ADR` : the code's
-  changes of a function, constants and variables included ; `BENCH_EXE=SO1.EXE test_flight.py` : the WC2 models against SO1.EXE, the data in WC2's layout : `somap.to_wc2`).
+  changes of a function, constants and variables included ; `BENCH_EXE=SO1.EXE test_flight.py` : the WC2 models against SO1.EXE, the data in WC2's layout : `somap.to_wc2` ; the same for test_loop, test_weapons,
+  test_ai, test_eject, test_lock, test_views, test_instruments, test_mission, test_jumps : docs/analysis.md "The flight's tests on SO1.EXE" ; SO1's real changes in the models
+  behind `flight.CAMPAIGN == 1` ; a word holding a DGROUP offset : `somap.POINTERS` / `FAR` ; an offset given as an argument : `test_flight.WORK` ; writing a state :
+  `Original.put`, a variable's address : `Original.dsa` ; SO1's start states : `build/data/so1` (data of the copy) ; `TRACE_BLOCKS=1` : a call that does not return).
 - **The installer** (`src/install.i`, docs/decisions.md 2026-12-23 : the player's copy converted on the Falcon, as WC1's `convert.i`) : CAMP.PRG's first start
   (`src/campinst.i`, falcon.i's pre_video, TOS text) makes what is missing from WC2.EXE, SO1.EXE, SO2.EXE and GAMEDAT\ next to it : `DATA\TEXTS.DAT`, `DATA\MUSIC.DAT`
   (`make_music.py`'s music.bin ; `in_load`, `in_block` : a file read whole, its blocks, LZW by gamedat.i's gd_lzw) ; CAMP, FLIGHT and FSCENE

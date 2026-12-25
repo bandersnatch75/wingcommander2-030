@@ -20,7 +20,7 @@ import start_state
 import weapons
 import instruments
 import sounds
-from test_flight import Original, Report, RETURN, SOUND, TABLES, gaps, what, classes
+from test_flight import Original, Report, RETURN, SOUND, TABLES, gaps, what, classes, SCRIPT
 from test_flight_shake import shake
 from unicorn import UC_HOOK_CODE
 
@@ -236,8 +236,8 @@ def free_flight(o, nsteps, rnd, rep):
     b, mu = o.b, o.b.mu
     m = f.Mem(b.dgroup(), TABLES)
     for i in range(1, 10):                                  # the other ships out
-        mu.mem_write(o.ds + f.TYPE + 2 * i, b"\0\0")
-        mu.mem_write(o.ds + f.STATE + 2 * i, b"\xff\xff")
+        mu.mem_write(o.dsa(f.TYPE + 2 * i), b"\0\0")
+        mu.mem_write(o.dsa(f.STATE + 2 * i), b"\xff\xff")
     board, got_events, s = loop.Keyboard(), [], {"m": None, "n": 0, "held": {}}
 
     def begin(mu, address, size, _):                        # entry of the keys : end of the previous step
@@ -268,7 +268,7 @@ def free_flight(o, nsteps, rnd, rep):
         mine = board.step(set(s["held"]), taps)
         rep.note("events of the keyboard, from the keys held", mine == ev, (b.step, ev, mine))
         x = s["m"]
-        x.sw(f.SHIFTS, struct.unpack("<H", mu.mem_read(o.ds + f.SHIFTS, 2))[0])
+        x.sw(f.SHIFTS, struct.unpack("<H", mu.mem_read(o.dsa(f.SHIFTS), 2))[0])
         loop.keys(x, ev)
         loop.step(x)
         loop.image(x)
@@ -318,7 +318,7 @@ def main():
 
     def start():
         b = bench.Bench()
-        b.play((bench.ROOT / "tools-py/wc/scripts/mission1.txt").read_text())
+        b.play(SCRIPT.read_text())
         return Original(b)
     o = start()
     loop.flames_of = start_state.flame_tables()

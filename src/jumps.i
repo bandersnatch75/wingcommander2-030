@@ -179,8 +179,13 @@ j_end:	move.w	J_JUMP(a5,d7.w*2),d0
 	cmp.w	G_WINGMAN(a5),d7
 	beq.s	.f
 	move.w	O_PILOT(a5,d7.w*2),d0
-	muls.w	#60,d0
-	move.b	#2,$7605(a5,d0.l)
+	mulu.w	#60,d0			; (the PC's 16 bits : pilot -1 writes 75C9h, the high byte of a word
+	add.w	#$7605,d0		;  in the 68000's order, AI record 9)
+	and.l	#$ffff,d0
+	cmp.w	#$75c9,d0
+	bne.s	.pm
+	subq.w	#1,d0
+.pm:	move.b	#2,(a5,d0.l)
 .rm:	move.w	d7,d0
 	bra	w_remove
 

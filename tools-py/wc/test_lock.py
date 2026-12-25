@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import bench
+import start_state
 import flight as f
 import instruments
 import lock
@@ -117,7 +118,7 @@ if __name__ == "__main__":
                                                                     #  its colour and time compared), what the drawing reads)
     t.battle, t.FUNCTIONS = battle, FUNCTIONS
     n, seed, only = [*sys.argv[1:], *(None,) * 3][:3]
-    os.environ["WC_ARGS"] = "Origin s5 m1"
+    os.environ["WC_ARGS"] = start_state.STATES["lock"][0]
     b = bench.Bench()
     b.play(SCRIPT)
     rep = Report()

@@ -256,18 +256,20 @@ def take_out(o, off, code=None):
     mu = o.b.mu
     code = code or (COCKPIT_OUT if off == 0x39B67 else b"\xCB")
     a = o.lin(off)
-    if a and bytes(mu.mem_read(a, 6)) == EXE[off:off + 6]:
+    if a and bytes(mu.mem_read(a, 6)) == EXE[test_flight.X(off):test_flight.X(off) + 6]:
         mu.mem_write(a, code)
     mu.ctl_flush_tb()
 
     def again(b, name, at, lin, n):
-        if str(name).upper().endswith("WC2.EXE") and at <= off < at + n:
-            mu.mem_write(lin + off - at, code)
+        x = test_flight.X(off)
+        if str(name).upper().endswith(test_flight.NAME) and at <= x < at + n:
+            mu.mem_write(lin + x - at, code)
             print("out", hex(off)) if WATCH else None
-    if overlays.find(OVERLAYS, off):
+    if overlays.find(OVERLAYS, test_flight.X(off)):
         o.b.after_read.append(again)
 
 
+STACK_AT = int(os.environ.get("STACK", "-1"), 16)
 WATCH = os.environ.get("WATCH", "")     # (debug : FUNCTION's first gap : who writes this address, in the original and in the model)
 
 
@@ -353,15 +355,34 @@ def trace_writes(o, off, a, before):
     def h(mu, kind, address, size, value, _):
         ip = b.r("cs") * 16 + b.r("ip")
         for k in range(size):
-            note(one, address - o.ds + k, value >> 8 * k & 255, ip)
+            at = address - o.ds + k
+            if test_flight.OTHER:                       # (the executable's offset -> WC2's)
+                at = test_flight.somap.back(at, test_flight._PATH)
+            note(one, at, value >> 8 * k & 255, ip)
+            if at == STACK_AT:                          # (STACK=adr : the callers when the original writes it, by bp)
+                bp, chain = b.r("bp"), []
+                for _ in range(8):
+                    base = b.r("ss") * 16 + bp
+                    bp, ret, seg = struct.unpack("<HHH", mu.mem_read(base, 6))
+                    chain.append(f"{seg:04x}:{ret:04x}")
+                print("writes", hex(at), "at", hex(ip), "callers", chain)
     k = mu.hook_add(UC_HOOK_MEM_WRITE, h, None, o.ds, o.ds + 0xFFFF)
+    hooks = [k]
+    for x in filter(None, os.environ.get("CALLER", "").split(",")):    # (CALLER=adr,... : WC2's functions ; who calls them)
+        def called(mu, address, size, x):
+            ret, seg = struct.unpack("<HH", mu.mem_read(b.r("ss") * 16 + b.r("sp"), 4))
+            print("call", x, "from", hex(seg * 16 + ret - b.base * 16 + test_flight.HDR), "(file of the executable)")
+        from unicorn import UC_HOOK_CODE
+        a0 = o.lin(int(x, 16))
+        hooks.append(mu.hook_add(UC_HOOK_CODE, called, x, a0, a0))
     code = None
     print("arguments", a)
     try:
         o.call(off, a, before)
     except AssertionError as e:
         print(e)
-    mu.hook_del(k)
+    for k in hooks:
+        mu.hook_del(k)
     who = lambda: [f"{y.name}:{y.lineno}" for y in traceback.extract_stack()[-9:-2]]
 
     class Watched(f.Mem):
@@ -554,7 +575,7 @@ def differences(d, m):
 def place(o, rnd, again=False, weak=False):
     m = f.Mem(o.b.dgroup(), TABLES)
     arrange(m, rnd, again, weak)
-    o.b.mu.mem_write(o.ds, bytes(m.d))
+    o.put(bytes(m.d))
 
 
 def arrange(m, rnd, again=False, weak=False):
@@ -631,7 +652,7 @@ def fight(o, nsteps, rnd, rep, out=(0x52FC3, 0x3DB1E, 0x3E523, 0x3DD33, 0x44BC3)
             m.d[a:a + n] = d[a:a + n]
         for a, c in upkeep(m) if upkeep else ():
             m.d[a:a + len(c)] = c
-            mu.mem_write(o.ds + a, bytes(c))
+            mu.mem_write(o.dsa(a), bytes(c))
         for i in range(loop.NVIEW):
             t = m.w(f.W641E + 2 * i) if m.w(f.TYPE + 2 * i) else 0
             if t and m.w(w.BORN + 2 * i) == m.w(loop.STEPS) - 1 and t not in (0x2B, 0x2E):
@@ -646,7 +667,7 @@ def fight(o, nsteps, rnd, rep, out=(0x52FC3, 0x3DB1E, 0x3E523, 0x3DD33, 0x44BC3)
 
     def flown(mu, address, size, _):
         x = s["m"]
-        x.sw(f.SHIFTS, struct.unpack("<H", mu.mem_read(o.ds + f.SHIFTS, 2))[0])
+        x.sw(f.SHIFTS, struct.unpack("<H", mu.mem_read(o.dsa(f.SHIFTS), 2))[0])
         w.chain.depth = 0
         if not frame or x.w(0x7D52) == 0:
             loop.keys(x, list(events))
@@ -673,7 +694,7 @@ def fight(o, nsteps, rnd, rep, out=(0x52FC3, 0x3DB1E, 0x3E523, 0x3DD33, 0x44BC3)
 
 def start():
     b = bench.Bench()
-    b.play((bench.ROOT / f"tools-py/wc/scripts/mission1{'_ems' if b.ems else ''}.txt").read_text())
+    b.play((test_flight.SCRIPT if test_flight.OTHER else bench.ROOT / f"tools-py/wc/scripts/mission1{'_ems' if b.ems else ''}.txt").read_text())
     o = Original(b)
     import radio
     radio.DSEG = o.ds >> 4                                  # (the segment of the far pointers to the texts : the bench's)

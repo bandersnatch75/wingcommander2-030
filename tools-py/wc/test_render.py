@@ -54,7 +54,7 @@ def to_the_field(o, k=2):
     import mission
     m = f.Mem(o.b.dgroup(), TABLES)
     m.svec(f.POS, m.vec(mission.sector(k) + 0x1F))
-    o.b.mu.mem_write(o.ds, bytes(m.d))
+    o.put(bytes(m.d))
     for _ in range(600):
         o.b.tick()
         m = f.Mem(o.b.dgroup(), TABLES)
@@ -163,11 +163,11 @@ def case(steps, every, seed, damage):
                 test_lock.chase(m, rnd)
             for at, v in test_ai.armoured(m):
                 m.d[at:at + len(v)] = v
-            b.mu.mem_write(o.ds, bytes(m.d))
+            o.put(bytes(m.d))
         if damage == 3 and n[0] % 7 == 0:                   # (lights of the hits)
             b.mu.mem_write(o.ds + 0xBD7E + 6 * rnd.randint(0, 5), b"\x38\0")
         if damage in (1, 2) and n[0] >= 3 and n[0] % 5 == 0:
-            b.mu.mem_write(o.ds, hurt(b.dgroup(), rnd, damage > 1 and n[0] == 5))
+            o.put(hurt(b.dgroup(), rnd, damage > 1 and n[0] == 5))
     at = 0x736D if JUMPS else 0x6658                         # (the frame : the keys' function is not called during a jump)
     b.mu.hook_add(UC_HOOK_CODE, begin, None, o.lin(at), o.lin(at))
     b.mu.hook_add(UC_HOOK_CODE, sight_end, None, o.lin(0xC3C7), o.lin(0xC3C7))

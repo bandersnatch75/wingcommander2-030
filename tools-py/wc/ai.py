@@ -1911,6 +1911,8 @@ def follow(m, i):
             n = m.w(SINCE)
             if n < -1:
                 m.sw(SINCE, n + 1)
+            elif f.CAMPAIGN == 1 and not wing:          # (SO1 : no wingman, the others at once)
+                patience(m, i)
             elif n > -1:
                 m.sw(SINCE, n - 1)
                 if n == 1:

@@ -17,18 +17,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 ROOT = Path(__file__).resolve().parents[2]
-FILE = ROOT / "build/data/start.bin"
+SO1 = os.environ.get("BENCH_EXE", "").upper() == "SO1.EXE"
+DIR = ROOT / ("build/data/so1" if SO1 else "build/data")      # (SO1's states apart : the same names)
+FILE = DIR / "start.bin"
 IMAGES = FILE.with_suffix(".json")
 PALETTE = FILE.with_suffix(".pal")
 NOBJ = 70
-MISSION = (ROOT / "tools-py/wc/scripts/mission1.txt").read_text()
+MISSION = (ROOT / "tools-py/wc/scripts" / ("so1_mission1.txt" if SO1 else "mission1.txt")).read_text()   # (BENCH_EXE=SO1.EXE : SO1's first flight)
 # state -> arguments of the original, script of the bench, cockpit, per view (front, right, left, rear) : its window (B16, B18, B1E,
 #   B20 of the original, 0x1018d) : width, height, left, top
 #   "lock" : first fight of the fifth series, in a ship with guided missiles and the lead sight
 FERRET = (None, MISSION, "PCSHIP.V00", [(320, 136, 0, 0), (320, 133, 0, 0), (320, 133, 0, 0), (320, 104, 0, 0)])
 BROADSWORD = (None, MISSION, "PCSHIP.V02", [(320, 116, 0, 0), (304, 101, 8, 43), (304, 101, 8, 43), (238, 135, 40, 18)])
 STATES = {"start": FERRET, "fight": FERRET, "jump": BROADSWORD,
-          "lock": ("Origin s5 m1", "350 click 158 100\n+150 until pcship.v03 esc 150\n+260\n", "PCSHIP.V03",
+          "lock": ("Origin s2 m1" if SO1 else "Origin s5 m1",     # (SO1 : its mission in the same ship)
+                   "350 click 158 100\n+150 until pcship.v03 esc 150\n+260\n", "PCSHIP.V03",
                    [(320, 136, 0, 0), (320, 140, 0, 0), (320, 140, 0, 0), (320, 118, 0, 0)])}
 LEFT = ((2, 2), (9, 1))
 MISSILES = [0xF, 0x10, 0x11, 0x12, 0x13]
@@ -38,7 +41,7 @@ def use(name):
     """State asked for from now on (STATES ; "mSSM" : the mission M of the series SS of the campaign, build/campaign/data/SSM ; "xSSM" :
     the same made by the model, not the bench : mstate.py)."""
     global FILE, IMAGES, PALETTE
-    FILE = ROOT / f"build/data/{name}.bin"
+    FILE = DIR / f"{name}.bin"
     if mission():
         FILE = ROOT / f"build/campaign/data/{name[1:]}/{name}.bin"
     IMAGES, PALETTE = FILE.with_suffix(".json"), FILE.with_suffix(".pal")

@@ -18,6 +18,8 @@ import match as M
 
 ROOT = Path(__file__).resolve().parents[2]
 WC2 = ROOT / "orig/gog/WC2.EXE"
+OTHER_SEG = re.compile(r"\b(cs|es):\[|\[bp|\[[a-z]{2} \+ [a-z]{2} \+")   # (another segment than DS ; [bp + X], two registers :
+                                                                        #  another segment's data almost always, measured)
 MEM = re.compile(r"\[(?:[a-z]{2} \+ )*(0x[0-9a-f]+)\]")
 
 
@@ -40,9 +42,20 @@ def listing(path):
 
 @lru_cache(None)
 def pairs(other):
-    """[(WC2's function, the other's, ratio)] (match.py)"""
+    """[(WC2's function, the other's, ratio)] (match.py) ; twins (the same code but a number : 0x4231a, 0x4237a) that match
+    one function are shared out in order with the identical functions near it left unmatched"""
     A, B = M.functions(WC2), M.functions(other)
-    return [(a, b, r) for a, n, b, m, r in M.match(A, B)]
+    res = [(a, b, r) for a, n, b, m, r in M.match(A, B)]
+    LB = listing(other)
+    same = lambda x, y: [norm(i) for i in LB.get(x, [])] == [norm(i) for i in LB.get(y, [])]
+    taken = Counter(b for a, b, r in res)
+    free = sorted(set(LB) - set(taken))
+    for b in [b for b, k in taken.items() if k > 1]:
+        mine = sorted(p for p in res if p[1] == b)
+        near = sorted([b] + [x for x in free if abs(x - b) < 0x1000 and same(x, b)])
+        if len(near) == len(mine):
+            res = [p for p in res if p[1] != b] + [(a, x, r) for (a, _, r), x in zip(mine, near)]
+    return res
 
 
 def norm(i):
@@ -69,16 +82,22 @@ def data_pieces(other):
     seen = defaultdict(Counter)
     for i, j in aligned(other):
         ma, mb = MEM.findall(i[2]), MEM.findall(j[2])
-        if len(ma) == len(mb) and "ptr" in i[2]:
+        if len(ma) == len(mb) and "ptr" in i[2] and not OTHER_SEG.search(i[2]):
             for p, q in zip(ma, mb):
                 p, q = int(p, 16), int(q, 16)
                 if p >= 0x100:                                   # (small ones : fields of a record, [bx + 4]...)
                     seen[p][q - p] += 1
-    allp = sorted((p, c.most_common(1)[0][0], sum(c.values())) for p, c in seen.items())
-    for _ in range(2):                                   # (an outlier : another shift than both neighbours', seen < 3 times :
-        allp = [allp[k] for k in range(len(allp))         #  data read as code, [bx + 5403h]...)
-                if allp[k][2] >= 3 or k == 0 or k == len(allp) - 1
-                or allp[k][1] in (allp[k - 1][1], allp[k + 1][1])]
+    allp = sorted((p, c.most_common(1)[0][0], sum(c.values())) for p, c in seen.items() if sum(c.values()) >= 2)
+    for _ in range(2):                                   # (an outlier : another shift than both neighbours', which agree, seen
+        allp = [allp[k] for k in range(len(allp))         #  less than 3 times or than one of them : data read as code, another
+                if k == 0 or k == len(allp) - 1           #  segment's [bx + si + 7601h]...)
+                or allp[k][1] in (allp[k - 1][1], allp[k + 1][1])
+                or allp[k - 1][1] != allp[k + 1][1]
+                or allp[k][2] >= max(3, allp[k - 1][2], allp[k + 1][2])]
+        allp = [allp[k] for k in range(len(allp))         # (and one far from both neighbours, which are close : 0xc9b0 at
+                if k == 0 or k == len(allp) - 1           #  -3D50h between -12Eh and -130h ; a table's base with another index)
+                or abs(allp[k - 1][1] - allp[k + 1][1]) >= 0x100
+                or min(abs(allp[k][1] - allp[k - 1][1]), abs(allp[k][1] - allp[k + 1][1])) < 0x800]
     pts = [(p, sh) for p, sh, n in allp]
     pieces = []
     for p, s in pts:
@@ -106,41 +125,50 @@ def shifts(other):
     for i, (p, sh) in enumerate(pieces):
         e = pieces[i + 1][0] if i + 1 < len(pieces) else 0x10000
         shift[p if i else 0:e] = sh
+    size = defaultdict(lambda: 1)                         # (the access's size : the variable's bytes, all sure)
+    for i, j in aligned(other):
+        n = 4 if "dword ptr" in i[2] else 2 if "word ptr" in i[2] else 1
+        for p in MEM.findall(i[2]):
+            size[int(p, 16)] = max(size[int(p, 16)], n)
     for p, sh in pts:
         if p >= 0x600:                                    # (lower : record fields as often as variables)
-            sure[p] = 1
+            shift[p:p + size[p]] = sh
+            sure[p:p + size[p]] = 1
     w = WC2.read_bytes()[0x1A00 + DGROUPS["WC2.EXE"]:][:0x10000]
     o = Path(other).read_bytes()[0x1A00 + DGROUPS[Path(other).name.upper()]:][:0x10000]
     W = np.frombuffer(w, np.uint8)
     votes = defaultdict(Counter)                          # (every code point, even seen once : a block they contradict is dropped)
     for i, j in aligned(other):
         ma, mb = MEM.findall(i[2]), MEM.findall(j[2])
-        if len(ma) == len(mb) and "ptr" in i[2]:
+        if len(ma) == len(mb) and "ptr" in i[2] and not OTHER_SEG.search(i[2]):
             for p, q in zip(ma, mb):
                 if int(p, 16) >= 0x600:
                     votes[int(p, 16)][int(q, 16) - int(p, 16)] += 1
-    for b in difflib.SequenceMatcher(None, w, o, autojunk=False).get_matching_blocks():
-        nz = int((W[b.a:b.a + b.size] != 0).sum())
-        inside = Counter()
-        for p in range(b.a, b.a + b.size):
-            for sh, n in votes.get(p, {}).items():
-                inside["agree" if sh == b.b - b.a else "against"] += n
-        if inside["against"] > inside["agree"]:           # (a repeated pattern aligned at another shift : the code knows)
-            continue
-        if b.size and not inside["agree"] and shift[min(b.a, 0xFFFF)] != b.b - b.a:   # (no code point in it : the points near, 100h around)
-            near = Counter(sh for p, sh in pts if b.a - 0x100 <= p < b.a + b.size + 0x100)
-            if near and near.get(b.b - b.a, 0) == 0:
+    for blk in difflib.SequenceMatcher(None, w, o, autojunk=False).get_matching_blocks():
+        d = blk.b - blk.a                                 # (a block cut at the code points that contradict it : the bytes
+        cuts = [blk.a] + [p for p in range(blk.a, blk.a + blk.size)    #  equal around variables moved elsewhere)
+                          if votes.get(p) and votes[p].most_common(1)[0][0] != d] + [blk.a + blk.size]
+        for a0, a1 in zip(cuts, cuts[1:]):
+            a0 += a0 != blk.a and size[a0]
+            if a1 <= a0:
                 continue
-        if b.size >= 8 and nz >= b.size // 2 and nz >= 6:
-            shift[b.a:b.a + b.size] = b.b - b.a
-            sure[b.a:b.a + b.size] = 1
-    for k in range(1, 0x10000):                           # (the shift goes down by d : d bytes removed ; two places never
-        d = int(shift[k - 1] - shift[k])                  #  overlap : the side that is not sure gives them up, unmapped : 2)
-        if d > 0:
-            if sure[k - d:k].all() and not sure[k:k + d].any():
-                sure[k:k + d] = 2
-            else:
-                sure[max(k - d, 0):k][sure[max(k - d, 0):k] != 1] = 2
+            nz = int((W[a0:a1] != 0).sum())
+            agree = sum(votes.get(p, {}).get(d, 0) for p in range(a0, a1))
+            if not agree and shift[min(a0, 0xFFFF)] != d:   # (no code point in it : the points near, 100h around)
+                near = Counter(sh for p, sh in pts if a0 - 0x100 <= p < a1 + 0x100)
+                if near and near.get(d, 0) == 0:
+                    continue
+            if a1 - a0 >= 8 and (agree or nz >= (a1 - a0) // 2 and nz >= 6):     # (zeros : only where the code agrees)
+                shift[a0:a1] = d
+                sure[a0:a1] = 1
+    dst = np.arange(0x10000) + shift                      # (two of WC2's bytes on one of the other's : the sure one keeps it,
+    order = np.lexsort((-sure, dst))                      #  the others unmapped (2) ; a reordered BSS keeps its own places)
+    d_sorted = dst[order]
+    dup = np.zeros(0x10000, bool)
+    dup[1:] = d_sorted[1:] == d_sorted[:-1]
+    lost = order[dup]
+    sure[lost[sure[lost] != 1]] = 2
+    sure[(dst < 0) | (dst >= 0x10000)] = 2
     cache.parent.mkdir(parents=True, exist_ok=True)
     np.save(cache, np.array([shift, sure]))
     return shift, sure
@@ -173,18 +201,35 @@ def back(off, other):
     return int(_inverse(other)[off & 0xFFFF])
 
 
-POINTERS = (0xA328,)        # WC2's words that hold a DGROUP offset (translated too ; one found by a gap : here)
+POINTERS = ((0xA328,)       # WC2's words that hold a DGROUP offset (translated too ; found by the gaps : here)
+            + tuple(0x8E66 + 2 * k for k in range(5))        # (the AI's lists of manoeuvres by skill, 0x3f7d5)
+            + tuple(0x6EA0 + 2 * k for k in range(10))       # (each of the first 10 ship's callsign : its pilot's record + 0)
+            + (0xB200, 0xB20F)                                # (the screens' fields : their text's context, radio.field_set)
+            + (0xCF98,)                                       # (the gameflow's variables, mission.py 0x30b38)
+            + (0x44C9,)                                       # (the area the player is in : fields.FIELD)
+            + (0xB22,)                                        # (the view's window, loop.cockpit)
+            + tuple(a + 26 * k for k in range(8) for a in (0x44F5, 0x44F7))   # (the navigation points' names)
+            + tuple(0xB346 + 8 * k for k in range(8)))        # (the cockpit's number fields : their text's descriptor)
+FAR = (tuple(0x14BC + 0xF3 * c + 0x2E for c in range(48))      # far pointers (offset, segment) : translated when their segment
+       + tuple(0x6536 + 4 * i for i in range(70))              #  is the data segment's (the classes' records + 2Eh, each
+       + (0xB20B, 0xB21A))                                     #  object's copy : the animation's script or the flames ; the
+                                                                #  screens' fields' texts)
 
 
-def to_wc2(dg, other):
-    """the other's data segment (64 K) -> WC2's layout (what has no place : 0)"""
+def _near(seg):
+    """the WC2 offsets of the words holding a DGROUP offset, in the data d (WC2's layout), seg : the data segment's"""
+    return lambda d: list(POINTERS) + [p for p in FAR if seg is not None and (int(d[p + 2]) | int(d[p + 3]) << 8) == seg]
+
+
+def to_wc2(dg, other, seg=None):
+    """the other's data segment (64 K) -> WC2's layout (what has no place : 0) ; seg : its segment (far pointers)"""
     import numpy as np
     shift, _ = shifts(other)
     src = np.arange(0x10000) + shift
     ok = (src >= 0) & (src < 0x10000) & (shifts(other)[1] != 2)
     out = np.zeros(0x10000, np.uint8)
     out[ok] = np.frombuffer(bytes(dg), np.uint8)[src[ok]]
-    for p in POINTERS:
+    for p in _near(seg)(out):
         v = int(out[p]) | int(out[p + 1]) << 8
         if v:
             v = back(v, other)
@@ -192,7 +237,7 @@ def to_wc2(dg, other):
     return out.tobytes()
 
 
-def to_other(dg2, base, other):
+def to_other(dg2, base, other, seg=None):
     """WC2's layout -> the other's, over base (its own data segment : what WC2 has not is kept)"""
     import numpy as np
     shift, _ = shifts(other)
@@ -200,7 +245,7 @@ def to_other(dg2, base, other):
     ok = (dst >= 0) & (dst < 0x10000) & (shifts(other)[1] != 2)
     out = np.frombuffer(bytes(base), np.uint8).copy()
     out[dst[ok]] = np.frombuffer(bytes(dg2), np.uint8)[ok]
-    for p in POINTERS:
+    for p in _near(seg)(bytes(dg2)):
         v = bytes(dg2)[p] | bytes(dg2)[p + 1] << 8
         if v:
             q = p + int(shift[p])
@@ -252,7 +297,7 @@ def exe(path):
 
 def target(path, i):
     """an lcall's target (file offset), as text"""
-    if i[1] != "lcall":
+    if i[1] != "lcall" or "," not in i[2]:
         return ""
     sel, off = [int(v, 0) for v in i[2].split(",")]
     t = exe(str(path)).target(i[0], sel, off)

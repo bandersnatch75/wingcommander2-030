@@ -7,7 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import overlays as ov
 
-D = (Path(__file__).resolve().parents[2] / "orig/gog/WC2.EXE").read_bytes()
+import os
+D = (Path(__file__).resolve().parents[2] / "orig/gog" / os.environ.get("CALLERS_EXE", "WC2.EXE")).read_bytes()   # (SO1.EXE : its own)
 OVS, SEGS = ov.overlays(D), ov.segments(D)
 F = D.index(b"FBOV", ov.HDR)
 

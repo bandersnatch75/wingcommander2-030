@@ -200,7 +200,7 @@ def jump_setup(o):
             m.sb(q + 0xF, 1)
             m.sb(q + 0x10, 1)
             break
-    mu.mem_write(o.ds, bytes(m.d))
+    o.put(bytes(m.d))
     for key in ("f2", "f1"):                                # (its cockpit, PCSHIP.V02 : loaded by the change of view, 0x39b67)
         b.press(key, 8)
         for _ in range(30):
@@ -237,7 +237,7 @@ def journey(o, nsteps, rnd, rep):
                 break
         m.sw(0x8F1, 0)                                      # (as in the first images of a flight : no view outside ; its ship's 160 KB
         #                                                     do not fit in the bench)
-        mu.mem_write(o.ds, bytes(m.d))
+        o.put(bytes(m.d))
         b.press("j", 6)
         for _ in range(8):
             b.tick()

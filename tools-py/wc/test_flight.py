@@ -18,7 +18,7 @@ import bench
 import overlays
 import flight as f
 from test_flight_shake import shake
-from unicorn import UcError, UC_HOOK_CODE
+from unicorn import UcError, UC_HOOK_CODE, UC_HOOK_BLOCK
 from unicorn.x86_const import UC_X86_REG_EFLAGS
 
 TABLES = f.Tables.from_exe((bench.ROOT / "orig/gog/WC2.EXE").read_bytes())
@@ -33,8 +33,9 @@ if OTHER:
     import somap
     _PATH = bench.ROOT / "orig/gog" / NAME
     _raw = bench.Bench.dgroup
-    bench.Bench.dgroup = lambda self: somap.to_wc2(_raw(self), _PATH)
+    bench.Bench.dgroup = lambda self: somap.to_wc2(_raw(self), _PATH, self.base + bench.DGROUP)
     bench.Bench.dgroup_raw = _raw
+    f.CAMPAIGN = {"SO1.EXE": 1, "SO2.EXE": 2}[NAME]
 
 
 def X(off):
@@ -42,15 +43,46 @@ def X(off):
     return somap.func(off, _PATH)[0] if OTHER else off
 HDR = 0x1A00
 OVERLAYS = {0x2BA20: 0x30440, 0x40360: 0x419F0, 0x47990: 0x4AB30}       # (file) begin -> end
-if OTHER:                                                   # (its overlays, from its own table)
-    OVERLAYS = {v["file_off"]: v["file_off"] + v["size"] for v in overlays.overlays(EXE)}
+if OTHER:                                                   # (its overlays matching those three, from its own table ; all of them :
+    OVL_ALL = {v["file_off"]: v["file_off"] + v["size"] for v in overlays.overlays(EXE)}   #  where SEGMENTS's overlays are)
+    OVERLAYS = {v["file_off"]: v["file_off"] + v["size"] for v in overlays.overlays(EXE)
+                if any(v["file_off"] <= X(o) < v["file_off"] + v["size"] for o in OVERLAYS)}
 RETURN = bench.SEG_BIOS * 16 + 0x400
 SEG_KEYS = 0x56A0                       # code segment of 0x5e67, 0x6246 (jump tables)
 SEGMENTS = ((SEG_KEYS, 0x7000), (0x7E00, 0x8300), (0x8DC0, 0xD770), (0xD770, 0x10150), (0x47990, 0x4AB30))      # code segments whose jump tables are used : begin, end
-if OTHER:
-    SEGMENTS = tuple((X(a), X(e)) for a, e in SEGMENTS)
+if OTHER:                                                   # (the same segment of the executable : by its index in the table)
+    def _seg(off):
+        w2 = (bench.ROOT / "orig/gog/WC2.EXE").read_bytes()
+        overlays.HDR = HDR
+        sw, so = overlays.segments(w2), overlays.segments(EXE)
+        p = (off - HDR) // 16
+        if (off - HDR) % 16 == 0 and p in sw:
+            return HDR + so[sw.index(p)] * 16
+        k = max(i for i, v in enumerate(sw) if v <= p)        # (inside one : the same distance from its start)
+        return HDR + so[k] * 16 + (off - HDR - sw[k] * 16)
+    def _range(a, e):
+        w2 = (bench.ROOT / "orig/gog/WC2.EXE").read_bytes()
+        if a >= w2.index(b"FBOV", HDR):                       # (an overlay : the executable's that holds its code)
+            x = X(a + 0x40)
+            for lo, hi in OVL_ALL.items():
+                if lo <= x < hi:
+                    return lo, hi
+        return _seg(a), _seg(e)
+    SEGMENTS = tuple(_range(a, e) for a, e in SEGMENTS)
 REGS = ['ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp', 'sp', 'cs', 'ds', 'es', 'ss', 'ip', 'fl']
 END = 0xA0000
+
+
+def wc2_range(lo, hi):
+    """[(lo, hi)] : a range of the executable's data segment (the stack under sp...) -> [WC2's range that holds it]."""
+    if not OTHER:
+        return [(lo, hi)]
+    shift, _ = somap.shifts(_PATH)
+    x = np.nonzero((np.arange(0x10000) + shift >= lo) & (np.arange(0x10000) + shift < hi))[0]
+    return [(int(x.min()), int(x.max()) + 1)] if len(x) else []
+
+
+WORK = {0xF000, 0xF00C, 0xF018}                             # DGROUP offsets given as arguments (work vectors ; a test adds its own)
 
 
 class Original:
@@ -85,6 +117,16 @@ class Original:
             mu.mem_write(a, code)
             mu.hook_add(UC_HOOK_CODE, h, None, a, a)
 
+    def put(self, d):
+        """The data segment d (WC2's layout) written into the executable's (converted : somap.to_other)."""
+        if OTHER:
+            d = somap.to_other(d, bytes(self.b.mu.mem_read(self.ds, 0x10000)), _PATH, self.ds >> 4)
+        self.b.mu.mem_write(self.ds, bytes(d))
+
+    def dsa(self, off):
+        """Linear address of the variable at WC2's DGROUP offset off (in the executable tested)."""
+        return self.ds + (somap.data(off, _PATH)[0] if OTHER else off)
+
     def lin(self, off):
         """Linear address of the code at the file offset off (WC2.EXE's) ; None : its overlay is not in memory."""
         off = X(off)
@@ -94,8 +136,10 @@ class Original:
                 a = self.where.get(off)
                 if a is None or bytes(self.b.mu.mem_read(a, 6)) != code[:6]:
                     mem = bytes(self.b.mu.mem_read(0, END))
-                    a = mem.find(code[:6])          # (a far call further on is relocated)
-                    if a < 0 or mem.find(code[:6], a + 1) >= 0:
+                    a = mem.find(code[:6])          # (a far call further on is relocated ; 64 bytes alike at least : else
+                    n = 64                          #  a stale piece of it, the overlay not loaded : its stub)
+                    if a < 0 or mem.find(code[:6], a + 1) >= 0 or sum(
+                            x == y for x, y in zip(mem[a:a + n], EXE[off:off + n])) < n - 16:
                         a = self.by_window(mem, off)
                     self.where[off] = a
                 return a
@@ -131,8 +175,10 @@ class Original:
         before = np.frombuffer(bytes(mu.mem_read(0, END)), np.uint8)
         if d is not None:
             if OTHER:
-                d = somap.to_other(d, bytes(mu.mem_read(self.ds, 0x10000)), _PATH)
+                d = somap.to_other(d, bytes(mu.mem_read(self.ds, 0x10000)), _PATH, self.ds >> 4)
             mu.mem_write(self.ds, bytes(d))
+        if OTHER:                                       # (the work vectors given as arguments : their places in the executable)
+            words = [somap.data(w & 0xFFFF, _PATH)[0] if w & 0xFFFF in WORK else w for w in words]
         stack = struct.pack(f"<HH{len(words)}H", RETURN & 0xF, RETURN >> 4, *[w & 0xFFFF for w in words])
         sp = ((saved['sp'] - 0x200) & 0xFFFE) - len(stack)
         mu.mem_write(saved['ss'] * 16 + sp, stack)
@@ -148,19 +194,26 @@ class Original:
         if self.sounds is not None:
             self.sounds.clear()
             self.music.clear()
+        last = []                                           # (TRACE_BLOCKS=1 : the last blocks run, on a call that does not return)
+        tb = os.environ.get("TRACE_BLOCKS") and mu.hook_add(UC_HOOK_BLOCK, lambda mu, x, n, u: last.append((x, b.r('cs'))) or last.pop(0) if len(last) > 40 else last.append((x, b.r('cs'))))
         try:
             mu.emu_start(a, RETURN, count=self.count)
         except UcError as e:
             error = str(e)
+        if tb:
+            mu.hook_del(tb)
+            if b.r('cs') * 16 + b.r('ip') != RETURN:
+                where = lambda x: [hex(k) for k in [EXE.find(bytes(mu.mem_read(x, 12)))] if k >= 0]
+                print("blocks", [(hex(x), hex(c), *where(x)) for x, c in last])
         if b.r('cs') * 16 + b.r('ip') != RETURN:
-            error = f"no return from {off:06x} ({error})"
+            error = f"no return from {off:06x} ({error}) at {b.r('cs'):04x}:{b.r('ip'):04x} = {b.r('cs') * 16 + b.r('ip') - self.b.base * 16 + HDR:x}"
         res = (b.r('dx') << 16) | b.r('ax')
         if after is not None and error is None:             # (after(bench) : what the call left, before it is given back)
             after(b)
         after = bytes(mu.mem_read(0, END))
         dg = after[self.ds:self.ds + 0x10000]
         if OTHER:
-            dg = somap.to_wc2(dg, _PATH)
+            dg = somap.to_wc2(dg, _PATH, self.ds >> 4)
         for p in np.unique(np.nonzero(np.frombuffer(after, np.uint8) != before)[0] >> 8):
             mu.mem_write(int(p) << 8, before[p << 8:(p + 1) << 8].tobytes())
         mu.ctl_flush_tb()                               # (overlays read over others : code already translated)
@@ -207,11 +260,6 @@ def w32(x):
 def primitives(o, n, rnd, rep):
     t, s32 = TABLES, f.s32
     A, B, C = 0xF000, 0xF00C, 0xF018              # work vectors in the data segment (given back)
-    if OTHER:                                       # (their places in the executable's layout : the arguments)
-        o_call = o.call
-        P = {x: somap.data(x, _PATH)[0] for x in (A, B, C)}
-        o = type("O", (), {"call": staticmethod(lambda off, words, d=None: o_call(off, [P.get(w, w) for w in words], d)),
-                           "b": o.b})()
     d0 = o.b.dgroup()
 
     def number():
