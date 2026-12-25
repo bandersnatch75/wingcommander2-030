@@ -251,20 +251,30 @@ def battle(m, rnd, spread=None):
 COCKPIT_OUT = b"\x8B\xDC\x36\x8A\x47\x04\xA2\x24\x0B\xCB"
 
 
+def cockpit_out():
+    """COCKPIT_OUT with B24's place in the executable run (SO1, SO2 : another layout)."""
+    if not test_flight.OTHER:
+        return COCKPIT_OUT
+    import somap
+    return COCKPIT_OUT[:7] + somap.data(0xB24, test_flight._PATH)[0].to_bytes(2, "little") + COCKPIT_OUT[9:]
+
+
 def take_out(o, off, code=None):
     """A return in the place of the function off (or the code given), also each time its overlay is read again."""
     mu = o.b.mu
-    code = code or (COCKPIT_OUT if off == 0x39B67 else b"\xCB")
+    code = code or (cockpit_out() if off == 0x39B67 else b"\xCB")
     a = o.lin(off)
     if a and bytes(mu.mem_read(a, 6)) == EXE[test_flight.X(off):test_flight.X(off) + 6]:
         mu.mem_write(a, code)
+    if os.environ.get("WHY"):
+        print("take_out", hex(off), hex(test_flight.X(off)), a and hex(a), a and bytes(mu.mem_read(a, 6)) == code[:6], bool(overlays.find(OVERLAYS, test_flight.X(off))))
     mu.ctl_flush_tb()
 
     def again(b, name, at, lin, n):
         x = test_flight.X(off)
         if str(name).upper().endswith(test_flight.NAME) and at <= x < at + n:
             mu.mem_write(lin + x - at, code)
-            print("out", hex(off)) if WATCH else None
+            print("out", hex(off)) if WATCH or os.environ.get("WHY") else None
     if overlays.find(OVERLAYS, test_flight.X(off)):
         o.b.after_read.append(again)
 

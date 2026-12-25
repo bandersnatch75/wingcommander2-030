@@ -523,10 +523,9 @@ def clocks(m, i):
         if (m.w(TYPE + 2 * j) == 12 and j != i and m.b(0x6766 + j) == m.b(0x6766 + i)
                 and m.b(0x6770 + j) == m.b(0x6770 + i)):
             m.sb(0x6766 + i, m.b(0x6766 + i) + 1)
-            j = 1
+            j = 1                                       # (then its own j += 1 : again from ship 2, ship 1 never seen again)
             if m.b(0x6766 + i) > m.b(0x6770 + i):
                 break
-            continue
         j += 1
 
 

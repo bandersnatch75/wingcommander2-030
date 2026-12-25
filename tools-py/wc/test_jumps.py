@@ -73,6 +73,7 @@ FUNCTIONS = {
 }
 OUT = (0x39B67, 0x5790F, 0x52FC3, 0x43BC0)          # (the cockpit's pictures, a fade, a scene, the flight recorder ; 0x40220 : retf 6, run)
 PLAYER = {"key J", "player jump"}
+WINDOW = [(0xB16, 0xB24)]               # (0x39b67 taken out : its stand-in sets B24 only, not the window of 0x1018e(4) that the model sets)
 FADE = [(0xCB84, 0xCC84), (0x94, 0x96), (0xA520, 0xA524), (0xDD2A, 0xDD38), (0xE000, 0x10000)]   # (0x40220 : the fade's colours, heap, stack)
 
 
@@ -142,7 +143,7 @@ def functions(o, n, rnd, rep, only=None):
     import test_mission
     for off in OUT:
         t.take_out(o, off)
-    o.count = 40_000_000                                    # (a sector entered : its files read)
+    o.count = int(os.environ.get("COUNT", 40_000_000))                                   # (a sector entered : its files read)
     d0 = o.b.dgroup()
     seed = rnd.random()
     for turn in range(n):
@@ -164,8 +165,15 @@ def functions(o, n, rnd, rep, only=None):
             model(m, a)
             if name in PLAYER:                              # (far pointers of the classes loaded : zero or not)
                 got, m.d = test_mission.norm(got), test_mission.norm(m.d)
-            g = gaps(got, m.d, SOUND + CLOCK + DRAWN + o.stack(len(a)) + (test_mission.MASKED + FADE if name in PLAYER else []))
+            g = gaps(got, m.d, SOUND + CLOCK + DRAWN + o.stack(len(a)) + (test_mission.MASKED + FADE + WINDOW if name in PLAYER else []))
             rep.note(name, not g, (a, [(f"{x:04x}", before[x], "->", got[x], "model", m.d[x]) for x in g[:12]]))
+            if g and os.environ.get("WHY"):                # (debug : a few words before and after)
+                wd = lambda d, x: d[x] | d[x + 1] << 8
+                print(name, {f"{x:x}": (wd(before, x), wd(got, x), wd(m.d, x)) for x in (0x8F1, 0x9389, 0xB24, 0x7D52, 0x7D50, 0x90C7, 0x641E, 0x14D2)})
+                print("  turns", list(before[0x6766:0x6770]), list(got[0x6766:0x6770]), list(m.d[0x6766:0x6770]))
+                print("  periods", list(before[0x6770:0x677A]), list(got[0x6770:0x677A]), list(m.d[0x6770:0x677A]))
+                print("  types", [wd(before, 0x64AA + 2 * k) for k in range(10)], [wd(got, 0x64AA + 2 * k) for k in range(10)], [wd(m.d, 0x64AA + 2 * k) for k in range(10)], "655e", list(before[0x655E:0x6568]))
+                print("  skills", [wd(got, 0x6E6E + 2 * k) for k in range(10)], "table", list(got[0x7E97:0x7EA7:2]), list(m.d[0x7E97:0x7EA7:2]))
             rep.sounds(name, o, m, a)
 
 

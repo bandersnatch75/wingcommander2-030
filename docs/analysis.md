@@ -957,12 +957,17 @@ scripts/loop68_test.sh` (0 gap).
   - *The tests on SO2.EXE* : test_weapons, test_ai, test_eject, test_lock (state "lock" : SO2's `Origin s3 m1`, PCSHIP.V41),
     test_views, test_instruments : 0 gap. test_ai needed made-up states closer to SO2's missions (only 4 sectors : `real_sector` ; a carrier's
     fighters with an INTELSHP file ; the gameflow words on the stack trashed by deep calls : 441E = -1). Left : test_mission "enter
-    (start) (original)" : sector 1 of the start state runs a mission script in SO2's VM (0x4e8xx) that loops in the bench (scripts : not
-    in this model) ; the journeys in mission 1's places, as SO1's ; test_jumps "(original)" : the bench's (an overlay error ; the whole
-    test_jumps on SO2 hangs there : run it function by function). Left too : test_jumps "key J" 3 gaps in 54 (the original does not
-    turn to the view from outside : B24, B16 kept) and "player jump" 6 in 58 (the jump's end, 10B3, 53AE, 56F6) ; WC2's own "key J" has
-    12 gaps in 100 on the window B18-B23 after 0x39b67(4), there before SO2's work (the committed models give them too). 0x39b67 with its
-    picture already there only draws the window again (0x5a69) : `loop.cockpit` returns, loop.i `cockpit` too (found on the way).
+    (start) (original)" : the call loops in SO2's far heap walk (0x17f1b-0x1817c, blocks of 8 bytes up to E448 + E44C, a far
+    pointer normalised by 0x18cb:20 each turn ; WC2's 0x0817c) : the made-up state's heap words, to be confirmed (it was thought to be
+    a mission script) ; the journeys in mission 1's places, as SO1's. test_jumps on SO2 : 0 gap (2026-12-25), once three things were
+    found : (1) the bench entered a function of an overlay in the buffer directly, so the manager did not know it was on the stack and
+    a callee's overlay took its place (the return into other code : an iret to 0000:0000, int 0 in a loop until `o.count`, minutes a
+    case : the "hang") : test_flight.call now always goes through the overlay's entry (`DIRECT=1` : the old way) ; (2) 0x39b67's
+    stand-in wrote B24 at WC2's place (`test_weapons.cockpit_out`) ; (3) a real gap, WC2 too : 0x3279b's search starts again from
+    ship 2 after a match (di = 1 then its di + 1), not ship 1 (`mission.clocks`, `ms_clocks`). WC2's own "key J" gaps : the stand-in
+    sets no window (`test_jumps.WINDOW` masked). `TRACE_BLOCKS=1` (test_flight.call) stops at the first block in the vectors and prints
+    the block that jumped there ; test_jumps `COUNT=` : the budget a call. 0x39b67 with its picture already there only draws the
+    window again (0x5a69) : `loop.cockpit` returns, loop.i `cockpit` too.
   - *The missions* : `BENCH_EXE=SO2.EXE mstart.py capture` (20 missions, `build/campaign/data/so2`), `test_mstart.py` : 0 gap for the 20 ;
     `mstart.game_state` sets `flight.CAMPAIGN`. The player's ships : files 1, 2, 4 and 41 (**PCSHIP.V41** : `mstart68.COCKPITS` and the
     installer's `IN_COCKPITS` 42, `DATA\CPIT41.DAT`) ; MODULE.002, ALTSHIPS.002 (the mission table's blocks at 32 + k : the table now 20.7 KB,

@@ -186,6 +186,11 @@ class Original:
         sp = ((saved['sp'] - 0x200) & 0xFFFE) - len(stack)
         mu.mem_write(saved['ss'] * 16 + sp, stack)
         a = self.lin(off)
+        if a is not None and not os.environ.get("DIRECT") and self.stub(off):
+            a = None                                        # (a function of an overlay : always through its entry, as the game : entered
+                                                            #  in the buffer directly, the manager would not know it is on the stack, and
+                                                            #  a callee's overlay may take its place : the return into other code, SO2's
+                                                            #  key J ; DIRECT=1 : the old way)
         if a is None:
             cs, a = self.stub(off)
             a += cs * 16
@@ -198,7 +203,20 @@ class Original:
             self.sounds.clear()
             self.music.clear()
         last = []                                           # (TRACE_BLOCKS=1 : the last blocks run, on a call that does not return)
-        tb = os.environ.get("TRACE_BLOCKS") and mu.hook_add(UC_HOOK_BLOCK, lambda mu, x, n, u: last.append((x, b.r('cs'))) or last.pop(0) if len(last) > 40 else last.append((x, b.r('cs'))))
+        frozen = []                                         # (the trace stops at the first block in the vectors : a jump to a null pointer)
+        prev = []
+
+        def trace(mu, x, n, u):
+            if frozen:
+                return
+            last.append((x, b.r('cs')))
+            if len(last) > 40:
+                last.pop(0)
+            if x < 0x400:
+                frozen.append(bytes(mu.mem_read(prev[0], prev[1])) if prev else b"")
+                frozen.append(prev[0] if prev else 0)
+            prev[:] = [x, n]
+        tb = os.environ.get("TRACE_BLOCKS") and mu.hook_add(UC_HOOK_BLOCK, trace)
         try:
             mu.emu_start(a, RETURN, count=self.count)
         except UcError as e:
@@ -207,7 +225,11 @@ class Original:
             mu.hook_del(tb)
             if b.r('cs') * 16 + b.r('ip') != RETURN:
                 where = lambda x: [hex(k) for k in [EXE.find(bytes(mu.mem_read(x, 12)))] if k >= 0]
+                print("entered", f"{cs:04x}:{a - cs * 16:04x}", "stub" if self.lin(off) is None else "direct")
                 print("blocks", [(hex(x), hex(c), *where(x)) for x, c in last])
+                if frozen:                                  # (the block that jumped there, disassembled)
+                    from capstone import Cs, CS_ARCH_X86, CS_MODE_16
+                    print("jumped from", [f"{i.address:x} {i.mnemonic} {i.op_str}" for i in Cs(CS_ARCH_X86, CS_MODE_16).disasm(frozen[0], frozen[1])])
         if b.r('cs') * 16 + b.r('ip') != RETURN:
             error = f"no return from {off:06x} ({error}) at {b.r('cs'):04x}:{b.r('ip'):04x} = {b.r('cs') * 16 + b.r('ip') - self.b.base * 16 + HDR:x}"
         res = (b.r('dx') << 16) | b.r('ax')

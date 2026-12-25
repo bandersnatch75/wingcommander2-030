@@ -1060,11 +1060,10 @@ ms_clocks:
 	cmp.b	A_PERIOD(a5,d7.w),d0
 	bne.s	.n
 	addq.b	#1,A_CLOCK(a5,d7.w)
-	moveq	#1,d2
+	moveq	#1,d2			; (then its own d2 + 1 : again from ship 2, ship 1 never seen again)
 	move.b	A_CLOCK(a5,d7.w),d0
 	cmp.b	A_PERIOD(a5,d7.w),d0
 	bgt.s	.f
-	bra.s	.j
 .n:	addq.w	#1,d2
 	bra.s	.j
 .f:	movem.l	(sp)+,d2
