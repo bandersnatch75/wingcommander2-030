@@ -7,6 +7,7 @@
 #  3) real steps : each call made by the game while the player manoeuvres at random.
 # In 2 and 3 the WHOLE data segment after the call is compared with the model's (SOUND, CURSOR, the stack under the call : what is outside the model).
 # 0 gap expected. Usage : test_flight.py [N_RANDOM [STEPS [SEED]]]
+import os
 import random
 import struct
 import sys
@@ -20,13 +21,34 @@ from test_flight_shake import shake
 from unicorn import UcError, UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_EFLAGS
 
-EXE = (bench.ROOT / "orig/gog/WC2.EXE").read_bytes()
-TABLES = f.Tables.from_exe(EXE)
+TABLES = f.Tables.from_exe((bench.ROOT / "orig/gog/WC2.EXE").read_bytes())
+# BENCH_EXE=SO1.EXE (Special Operations 1) : the same tests on SO1.EXE, the models unchanged : every offset given here stays
+# WC2.EXE's (X : the function's in SO1.EXE, somap.func) and the data segment is seen in WC2's layout (bench.dgroup and
+# Original.call through somap.to_wc2 / to_other ; what SO1 has and WC2 has not is not seen). A gap : a change of SO1, or the map.
+NAME = os.environ.get("BENCH_EXE", "WC2.EXE").upper()
+OTHER = NAME != "WC2.EXE"
+EXE = (bench.ROOT / "orig/gog" / NAME).read_bytes()
+SCRIPT = bench.ROOT / "tools-py/wc/scripts" / ("so1_mission1.txt" if NAME == "SO1.EXE" else "mission1.txt")
+if OTHER:
+    import somap
+    _PATH = bench.ROOT / "orig/gog" / NAME
+    _raw = bench.Bench.dgroup
+    bench.Bench.dgroup = lambda self: somap.to_wc2(_raw(self), _PATH)
+    bench.Bench.dgroup_raw = _raw
+
+
+def X(off):
+    """WC2.EXE's file offset -> the executable's"""
+    return somap.func(off, _PATH)[0] if OTHER else off
 HDR = 0x1A00
 OVERLAYS = {0x2BA20: 0x30440, 0x40360: 0x419F0, 0x47990: 0x4AB30}       # (file) begin -> end
+if OTHER:                                                   # (its overlays, from its own table)
+    OVERLAYS = {v["file_off"]: v["file_off"] + v["size"] for v in overlays.overlays(EXE)}
 RETURN = bench.SEG_BIOS * 16 + 0x400
 SEG_KEYS = 0x56A0                       # code segment of 0x5e67, 0x6246 (jump tables)
 SEGMENTS = ((SEG_KEYS, 0x7000), (0x7E00, 0x8300), (0x8DC0, 0xD770), (0xD770, 0x10150), (0x47990, 0x4AB30))      # code segments whose jump tables are used : begin, end
+if OTHER:
+    SEGMENTS = tuple((X(a), X(e)) for a, e in SEGMENTS)
 REGS = ['ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp', 'sp', 'cs', 'ds', 'es', 'ss', 'ip', 'fl']
 END = 0xA0000
 
@@ -50,6 +72,8 @@ class Original:
 
         def effect(*_):
             rec, _, flags, volume, pan, ident, prio = args(7)
+            if OTHER:
+                rec = somap.back(rec, _PATH)
             self.sounds.append((rec, flags, f.m16(volume), f.m16(pan), f.m16(ident), prio))
 
         def stopped(*_):
@@ -62,7 +86,8 @@ class Original:
             mu.hook_add(UC_HOOK_CODE, h, None, a, a)
 
     def lin(self, off):
-        """Linear address of the code at the file offset off ; None : its overlay is not in memory."""
+        """Linear address of the code at the file offset off (WC2.EXE's) ; None : its overlay is not in memory."""
+        off = X(off)
         for o, end in OVERLAYS.items():
             if o <= off < end:
                 code = EXE[off:off + 24]
@@ -78,6 +103,7 @@ class Original:
 
     def stub(self, off):
         """(segment, offset) of the entry point of the overlay of the function off : its call loads the overlay."""
+        off = X(off)
         for v in overlays.overlays(EXE):
             if off - v["file_off"] in v["entries"]:
                 return self.b.base + v["seg"], 0x20 + 5 * v["entries"].index(off - v["file_off"])
@@ -91,6 +117,8 @@ class Original:
     def stack(self, nargs, sp=None):
         """The stack is in the data segment (SS = DS) : ignored from 0x400 bytes under the call to its arguments."""
         sp = ((self.b.r('sp') - 0x200) & 0xFFFE) - 4 - 2 * nargs if sp is None else sp
+        if OTHER:                                           # (the executable's offsets -> WC2's layout)
+            return [(somap.back(sp - 0x400, _PATH), somap.back(sp + 4 + 2 * nargs, _PATH))]
         return [(sp - 0x400, sp + 4 + 2 * nargs)]
 
     count = 3_000_000                                   # instructions at most in a call
@@ -102,6 +130,8 @@ class Original:
         saved = {r: b.r(r) for r in REGS}
         before = np.frombuffer(bytes(mu.mem_read(0, END)), np.uint8)
         if d is not None:
+            if OTHER:
+                d = somap.to_other(d, bytes(mu.mem_read(self.ds, 0x10000)), _PATH)
             mu.mem_write(self.ds, bytes(d))
         stack = struct.pack(f"<HH{len(words)}H", RETURN & 0xF, RETURN >> 4, *[w & 0xFFFF for w in words])
         sp = ((saved['sp'] - 0x200) & 0xFFFE) - len(stack)
@@ -111,7 +141,7 @@ class Original:
             cs, a = self.stub(off)
             a += cs * 16
         else:
-            cs = next(((a - (off - lo)) >> 4 for lo, hi in SEGMENTS if lo <= off < hi), (a - 0x8000) >> 4)
+            cs = next(((a - (X(off) - lo)) >> 4 for lo, hi in SEGMENTS if lo <= X(off) < hi), (a - 0x8000) >> 4)
         for r, v in (('sp', sp), ('ds', self.ds >> 4), ('es', self.ds >> 4), ('cs', cs), ('ip', a - cs * 16)):
             b.w(r, v)
         error = None
@@ -129,6 +159,8 @@ class Original:
             after(b)
         after = bytes(mu.mem_read(0, END))
         dg = after[self.ds:self.ds + 0x10000]
+        if OTHER:
+            dg = somap.to_wc2(dg, _PATH)
         for p in np.unique(np.nonzero(np.frombuffer(after, np.uint8) != before)[0] >> 8):
             mu.mem_write(int(p) << 8, before[p << 8:(p + 1) << 8].tobytes())
         mu.ctl_flush_tb()                               # (overlays read over others : code already translated)
@@ -175,6 +207,11 @@ def w32(x):
 def primitives(o, n, rnd, rep):
     t, s32 = TABLES, f.s32
     A, B, C = 0xF000, 0xF00C, 0xF018              # work vectors in the data segment (given back)
+    if OTHER:                                       # (their places in the executable's layout : the arguments)
+        o_call = o.call
+        P = {x: somap.data(x, _PATH)[0] for x in (A, B, C)}
+        o = type("O", (), {"call": staticmethod(lambda off, words, d=None: o_call(off, [P.get(w, w) for w in words], d)),
+                           "b": o.b})()
     d0 = o.b.dgroup()
 
     def number():
@@ -240,6 +277,8 @@ CLOCK = [(0xD130, 0xD138), (0xD150, 0xD1D8)]     # written by the interrupts : 6
 def gaps(got, model, ignored):
     """Addresses that differ, outside the ignored ranges."""
     k = np.nonzero(np.frombuffer(got, np.uint8) != np.frombuffer(bytes(model), np.uint8))[0]
+    if OTHER:                                           # (WC2's bytes without a place in the executable : not seen)
+        k = k[somap.shifts(_PATH)[1][k] != 2]
     return [int(a) for a in k if not any(lo <= a < hi for lo, hi in ignored)]
 
 
@@ -294,7 +333,7 @@ def real_steps(o, nsteps, rnd, rep):
         off, nargs, model = FUNCTIONS[name]
 
         def h(mu, address, size, _):
-            if hooked.get(name) != address or bytes(mu.mem_read(address, 6)) != EXE[off:off + 6]:
+            if hooked.get(name) != address or bytes(mu.mem_read(address, 6)) != EXE[X(off):X(off) + 6]:
                 return
             sp = b.r('ss') * 16 + b.r('sp')
             ip, cs, *a = struct.unpack(f"<HH{nargs}h", mu.mem_read(sp, 4 + 2 * nargs))
@@ -376,7 +415,7 @@ def main():
     n, steps, seed = [int(sys.argv[k]) if len(sys.argv) > k else v for k, v in ((1, 300), (2, 400), (3, 1))]
     rnd = random.Random(seed)
     b = bench.Bench()
-    b.play((bench.ROOT / "tools-py/wc/scripts/mission1.txt").read_text())
+    b.play(SCRIPT.read_text())
     o = Original(b)
     print({hex(x): hex(o.lin(x) or 0) for x in (0x49606, 0x2C51D, 0x40D6E)}, "step", b.step)
     wrong = 0

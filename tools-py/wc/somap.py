@@ -4,8 +4,10 @@
 # offsets : read from the code itself : in every pair of functions, the instructions aligned (difflib) that address memory
 # ([0x...] , [bx + 0x...]) give a pair (WC2's offset, SO1's) ; the pairs make a map by pieces (the same shift from one offset to
 # the next pair's), so the variables that are not in the file (no initial value) are mapped too.
-# Usage : somap.py [-2] func ADR...  |  somap.py [-2] data ADR...  |  somap.py [-2] pieces  |  somap.py [-2] diff
-#   (-2 : SO2.EXE ; pieces : the map ; diff : the functions whose code differs, the instructions that differ, cited in src/ or not)
+# Usage : somap.py [-2] func ADR...  |  somap.py [-2] data ADR...  |  somap.py [-2] pieces  |  somap.py [-2] diff  |  somap.py [-2] show ADR...
+#   (-2 : SO2.EXE ; pieces : the map ; diff : the functions whose code differs, the instructions that differ, cited in src/ or not ;
+#   show : a function of WC2.EXE and the other's, the instructions that differ, then those alike once the numbers are masked whose
+#   numbers do not follow : a constant changed (#), a DGROUP offset that is not the map's (@ : another variable, or the map wrong))
 import bisect, difflib, re, sys
 from collections import Counter, defaultdict
 from functools import lru_cache
@@ -72,7 +74,12 @@ def data_pieces(other):
                 p, q = int(p, 16), int(q, 16)
                 if p >= 0x100:                                   # (small ones : fields of a record, [bx + 4]...)
                     seen[p][q - p] += 1
-    pts = sorted((p, c.most_common(1)[0][0]) for p, c in seen.items())
+    allp = sorted((p, c.most_common(1)[0][0], sum(c.values())) for p, c in seen.items())
+    for _ in range(2):                                   # (an outlier : another shift than both neighbours', seen < 3 times :
+        allp = [allp[k] for k in range(len(allp))         #  data read as code, [bx + 5403h]...)
+                if allp[k][2] >= 3 or k == 0 or k == len(allp) - 1
+                or allp[k][1] in (allp[k - 1][1], allp[k + 1][1])]
+    pts = [(p, sh) for p, sh, n in allp]
     pieces = []
     for p, s in pts:
         if not pieces or pieces[-1][1] != s:
@@ -80,12 +87,126 @@ def data_pieces(other):
     return pieces, pts
 
 
-def data(adr, other):
+DGROUPS = {"WC2.EXE": 0x19760, "SO1.EXE": 0x19890, "SO2.EXE": 0x19240}     # (file, past the header 1A00h)
+
+
+@lru_cache(None)
+def shifts(other):
+    """WC2's DGROUP offset -> the other's shift (numpy, 64 K) and 'sure' (1 : by the bytes or a code point) : the code's
+    pieces, then the initial data aligned byte by byte (blocks of 8 bytes at least, half of them not 0 : zeros align
+    anywhere) ; cached in build/somap/ (the alignment : minutes)."""
+    import numpy as np
+    cache = ROOT / f"build/somap/{Path(other).stem}.npy"
+    if cache.exists() and cache.stat().st_mtime > Path(__file__).stat().st_mtime:
+        a = np.load(cache)
+        return a[0], a[1]
     pieces, pts = data_pieces(other)
-    k = bisect.bisect_right([p for p, s in pieces], adr) - 1
-    exact = [s for p, s in pts if p == adr]
-    s = exact[0] if exact else pieces[max(k, 0)][1]
-    return adr + s, bool(exact)
+    shift = np.zeros(0x10000, int)
+    sure = np.zeros(0x10000, int)
+    for i, (p, sh) in enumerate(pieces):
+        e = pieces[i + 1][0] if i + 1 < len(pieces) else 0x10000
+        shift[p if i else 0:e] = sh
+    for p, sh in pts:
+        if p >= 0x600:                                    # (lower : record fields as often as variables)
+            sure[p] = 1
+    w = WC2.read_bytes()[0x1A00 + DGROUPS["WC2.EXE"]:][:0x10000]
+    o = Path(other).read_bytes()[0x1A00 + DGROUPS[Path(other).name.upper()]:][:0x10000]
+    W = np.frombuffer(w, np.uint8)
+    votes = defaultdict(Counter)                          # (every code point, even seen once : a block they contradict is dropped)
+    for i, j in aligned(other):
+        ma, mb = MEM.findall(i[2]), MEM.findall(j[2])
+        if len(ma) == len(mb) and "ptr" in i[2]:
+            for p, q in zip(ma, mb):
+                if int(p, 16) >= 0x600:
+                    votes[int(p, 16)][int(q, 16) - int(p, 16)] += 1
+    for b in difflib.SequenceMatcher(None, w, o, autojunk=False).get_matching_blocks():
+        nz = int((W[b.a:b.a + b.size] != 0).sum())
+        inside = Counter()
+        for p in range(b.a, b.a + b.size):
+            for sh, n in votes.get(p, {}).items():
+                inside["agree" if sh == b.b - b.a else "against"] += n
+        if inside["against"] > inside["agree"]:           # (a repeated pattern aligned at another shift : the code knows)
+            continue
+        if b.size and not inside["agree"] and shift[min(b.a, 0xFFFF)] != b.b - b.a:   # (no code point in it : the points near, 100h around)
+            near = Counter(sh for p, sh in pts if b.a - 0x100 <= p < b.a + b.size + 0x100)
+            if near and near.get(b.b - b.a, 0) == 0:
+                continue
+        if b.size >= 8 and nz >= b.size // 2 and nz >= 6:
+            shift[b.a:b.a + b.size] = b.b - b.a
+            sure[b.a:b.a + b.size] = 1
+    for k in range(1, 0x10000):                           # (the shift goes down by d : d bytes removed ; two places never
+        d = int(shift[k - 1] - shift[k])                  #  overlap : the side that is not sure gives them up, unmapped : 2)
+        if d > 0:
+            if sure[k - d:k].all() and not sure[k:k + d].any():
+                sure[k:k + d] = 2
+            else:
+                sure[max(k - d, 0):k][sure[max(k - d, 0):k] != 1] = 2
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    np.save(cache, np.array([shift, sure]))
+    return shift, sure
+
+
+def data(adr, other):
+    shift, sure = shifts(other)
+    return adr + int(shift[adr]), sure[adr] == 1
+
+
+@lru_cache(None)
+def _inverse(other):
+    import numpy as np
+    shift, _ = shifts(other)
+    inv = np.full(0x10000, -1, int)
+    dst = np.arange(0x10000) + shift
+    ok = (dst >= 0) & (dst < 0x10000) & (shifts(other)[1] != 2)
+    inv[dst[ok]] = np.arange(0x10000)[ok]
+    last = -1                                                # (no WC2 byte there : the one before, plus the distance)
+    for k in range(0x10000):
+        if inv[k] >= 0:
+            last = k
+        elif last >= 0:
+            inv[k] = inv[last] + k - last
+    return inv
+
+
+def back(off, other):
+    """the other's DGROUP offset -> WC2's"""
+    return int(_inverse(other)[off & 0xFFFF])
+
+
+POINTERS = (0xA328,)        # WC2's words that hold a DGROUP offset (translated too ; one found by a gap : here)
+
+
+def to_wc2(dg, other):
+    """the other's data segment (64 K) -> WC2's layout (what has no place : 0)"""
+    import numpy as np
+    shift, _ = shifts(other)
+    src = np.arange(0x10000) + shift
+    ok = (src >= 0) & (src < 0x10000) & (shifts(other)[1] != 2)
+    out = np.zeros(0x10000, np.uint8)
+    out[ok] = np.frombuffer(bytes(dg), np.uint8)[src[ok]]
+    for p in POINTERS:
+        v = int(out[p]) | int(out[p + 1]) << 8
+        if v:
+            v = back(v, other)
+            out[p], out[p + 1] = v & 0xFF, v >> 8 & 0xFF
+    return out.tobytes()
+
+
+def to_other(dg2, base, other):
+    """WC2's layout -> the other's, over base (its own data segment : what WC2 has not is kept)"""
+    import numpy as np
+    shift, _ = shifts(other)
+    dst = np.arange(0x10000) + shift
+    ok = (dst >= 0) & (dst < 0x10000) & (shifts(other)[1] != 2)
+    out = np.frombuffer(bytes(base), np.uint8).copy()
+    out[dst[ok]] = np.frombuffer(bytes(dg2), np.uint8)[ok]
+    for p in POINTERS:
+        v = bytes(dg2)[p] | bytes(dg2)[p + 1] << 8
+        if v:
+            q = p + int(shift[p])
+            v = data(v, other)[0]
+            out[q], out[q + 1] = v & 0xFF, v >> 8 & 0xFF
+    return out.tobytes()
 
 
 def func(adr, other):
@@ -120,6 +241,56 @@ def diff(other):
     print(f"{total} functions differ")
 
 
+NUMS = re.compile(r"0x[0-9a-f]+|\b\d+\b")
+
+
+@lru_cache(None)
+def exe(path):
+    from addrmap import Exe
+    return Exe(path)
+
+
+def target(path, i):
+    """an lcall's target (file offset), as text"""
+    if i[1] != "lcall":
+        return ""
+    sel, off = [int(v, 0) for v in i[2].split(",")]
+    t = exe(str(path)).target(i[0], sel, off)
+    return f"   -> 0x{t:05x}" if t is not None else ""
+
+
+def show(adr, other):
+    LA, LB = listing(WC2), listing(other)
+    a = max(f for f in LA if f <= adr)
+    b = dict((x, y) for x, y, r in pairs(other)).get(a)
+    if b is None:
+        return print(f"0x{a:x} : no pair")
+    x, y = LA[a], LB[b]
+    print(f"== 0x{a:05x} -> 0x{b:05x} ({len(x)} / {len(y)} instructions)")
+    ops = difflib.SequenceMatcher(None, [norm(i) for i in x], [norm(i) for i in y], autojunk=False).get_opcodes()
+    for t, i1, i2, j1, j2 in ops:
+        if t != "equal":
+            print(f"  -- at 0x{x[i1][0] if i1 < len(x) else x[-1][0]:05x} / 0x{y[j1][0] if j1 < len(y) else y[-1][0]:05x}")
+            for i in x[i1:i2]:
+                print(f"  - {i[0]:05x}  {i[1]} {i[2]}{target(WC2, i)}")
+            for j in y[j1:j2]:
+                print(f"  + {j[0]:05x}  {j[1]} {j[2]}{target(other, j)}")
+            continue
+        for i, j in zip(x[i1:i2], y[j1:j2]):
+            if i[1] in ("call", "lcall") or i[1].startswith("j") or i[1] in ("loop", "jcxz"):
+                continue
+            na, nb = NUMS.findall(i[2]), NUMS.findall(j[2])
+            ma = set(MEM.findall(i[2]))
+            for p, q in zip(na, nb):
+                if p == q:
+                    continue
+                if p in ma and int(p, 16) >= 0x100:
+                    if data(int(p, 16), other)[0] != int(q, 16):
+                        print(f"  @ {i[0]:05x} / {j[0]:05x}  {i[1]} {i[2]}  |  {j[2]}  (map : {data(int(p, 16), other)[0]:x})")
+                elif not (int(p, 0) >= 0x100 and data(int(p, 0), other)[0] == int(q, 0)):
+                    print(f"  # {i[0]:05x} / {j[0]:05x}  {i[1]} {i[2]}  |  {j[2]}")
+
+
 def main():
     args = [x for x in sys.argv[1:] if x != "-2"]
     other = other_exe()
@@ -132,6 +303,9 @@ def main():
             print(f"  from {p:04x} : {s:+#x}")
     elif args[0] == "diff":
         diff(other)
+    elif args[0] == "show":
+        for x in args[1:]:
+            show(int(x, 16), other)
     else:
         f = data if args[0] == "data" else func
         for x in args[1:]:

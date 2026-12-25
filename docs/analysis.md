@@ -883,6 +883,16 @@ scripts/loop68_test.sh` (0 gap).
   Test : `scripts/so1_transfer_test.sh` (a made-up SAVEGAME.WC2 : `tools-py/wc/so1_transfer.py`, pilots in records 0, 3, 7, 8 ;
   SO1.EXE in the bench, CAMP through `tools-py/wc/scripts/so1_transfer.txt`) : the list, the line lit, the room, without a file
   the message : 0 different ; the pilot kept : the same 46h bytes as SO1's 4633 ; variable 1 the same.
+- **The flight's tests on SO1.EXE** (started 2026-12-25) : `BENCH_EXE=SO1.EXE test_flight.py` (and every test built on its
+  `Original`) runs the WC2 models unchanged against SO1.EXE : the offsets given stay WC2's (`X` : `somap.func`), the data segment
+  is seen in WC2's layout (`somap.to_wc2`, `to_other` ; `back` : SO1's offset -> WC2's ; `POINTERS` : words holding a DGROUP
+  offset, translated). The data map (`somap.shifts`, cached in build/somap/) : the code's points (seen twice at least, outliers
+  between agreeing neighbours dropped), the initial data aligned byte by byte where the code does not contradict it, no overlap
+  (the shift goes down : bytes removed, unmapped, left out of the comparison). With 40 random cases and 150 steps : the
+  primitives, the mouse, the AI's actuator, the setpoints, the state, the rotations of the player : 0 gap ; left : throttle and
+  afterburner key (RANDOM3 off by one and a sound not played : 2 calls in 7), motion and rotations (objects 9 and 7 : POS, SPEED,
+  RIGHT... the map of the objects' tables, or SO1), speed max / acceleration (1 case in 40 : a class), the cursor's copy (CFDE)
+  after the mouse. Each : a change of SO1 or the map, to tell apart before porting.
 - **CAMP's tests and the scenes' events** (fixed the same day) : `cm_test` dropped a scene's events left when the title polled
   between its click and the introduction's first scene (a menu's poll) : the Escapes were thrown away before the introduction ran ;
   now only once a scene has polled since the last event.
