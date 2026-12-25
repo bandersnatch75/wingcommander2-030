@@ -416,6 +416,31 @@ def carrier(m, rnd):
 ONE["launch"] = (0x533D6, carrier, ai.launch)
 ONE.update({f"big ship, order {n}": (0x3E523, big_in(n), ai.capital) for n in (-1, 2, 5, 6, 7, 9)})
 ONE.update({f"order {n}": (0x3DB1E, fighter_in(n), ai.pilot_fighter) for n in (-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 10)})
+
+
+def no_wingman(order):
+    """fighter_in, the player without a wingman (468B = -1 : SO1's follow, 0x3cbc5)."""
+    def h(m, rnd):
+        a = fighter_in(order)(m, rnd)
+        i = a[0]
+        m.sw(ai.WINGMAN, -1)
+        m.sw(f.SIDE + 2 * i, 0)
+        m.sw(ai.MODE + 2 * i, 10)                       # (in formation : follow)
+        m.sw(ai.CALM, 0)
+        m.sw(ai.SINCE, rnd.choice([-3, -2, -1, -1, 0, 1, 2, 5]))
+        j = m.w(ai.LEADER + 2 * i)
+        j = i if j == -1 else j
+        k = rnd.choice([x for x in range(1, 10) if x not in (i, j)])
+        if m.w(f.TYPE + 2 * k) < 12 or m.w(f.STATE + 2 * k) == 9:
+            return a                                    # (no foe there : the plain case)
+        m.sw(f.SIDE + 2 * k, 1)                         # (an enemy aiming at its leader, near : an attacker, 0x410ca)
+        m.sb(ai.TARGET + k, j)
+        m.svec(f.POS + 12 * k, [c + (rnd.randint(-3000, 3000) << 8) for c in m.vec(f.POS + 12 * j)])
+        return a
+    return h
+
+
+ONE["order 4, no wingman"] = (0x3DB1E, no_wingman(4), ai.pilot_fighter)
 ONE.update({f"manoeuvre {n}": (0x42C9A, doing(n), ai.execute) for n in range(-1, 51)})
 t.WEAPONS, t.FUNCTIONS = t.FUNCTIONS, {k: (o, a, (lambda g: lambda m, x: g(m, x[0]))(g)) for k, (o, a, g) in ONE.items()}
 t.FUNCTIONS["shooting"] = (0x2E854, pair, lambda m, a: ai.shoot(m, a[0], a[1]))

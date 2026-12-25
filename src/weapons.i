@@ -1845,15 +1845,31 @@ w_destroy:
 	blo.s	.w
 	lsl.w	#8,d1
 .w:	move.w	d1,O_CLOAKED(a5,d7.w*2)
+	cmp.w	#1,w_campaign
+	beq.s	.so
 	tst.w	G_CHAIN(a5)
 	beq.s	.a
-	lea	G_DYING(a5),a0
+	bsr.s	.clear
+.a:	clr.w	G_CHAIN(a5)
+	tst.b	G_DYING(a5,d7.w)
+	bne	.yes			; (already at it)
+	bra.s	.go
+.so:	tst.w	G_CHAIN(a5)		; SO1 : G_CHAIN counts the depth ; the marks cleared at the first, an object already exploding
+	bne.s	.so1			;  (state 9) left alone
+	bsr.s	.clear
+.so1:	addq.w	#1,G_CHAIN(a5)
+	tst.b	G_DYING(a5,d7.w)
+	bne.s	.so2
+	cmp.w	#9,O_STATE(a5,d7.w*2)
+	bne.s	.go
+.so2:	subq.w	#1,G_CHAIN(a5)
+	bra.s	.yes
+.clear:	lea	G_DYING(a5),a0
 	moveq	#NOBJ-1,d0
 .z:	clr.b	(a0)+
 	dbra	d0,.z
-.a:	clr.w	G_CHAIN(a5)
-	tst.b	G_DYING(a5,d7.w)
-	bne.s	.yes			; (already at it)
+	rts
+.go:
 	tst.w	w_depth
 	bne.s	.b
 	clr.w	w_cut
@@ -1867,8 +1883,12 @@ w_destroy:
 	move.w	d6,d1
 	bsr.s	w_destroyed
 	subq.w	#1,w_depth
+	cmp.w	#1,w_campaign
+	beq.s	.so3
 	move.w	#1,G_CHAIN(a5)
-	movem.l	(sp)+,d6-d7
+	bra.s	.e
+.so3:	subq.w	#1,G_CHAIN(a5)
+.e:	movem.l	(sp)+,d6-d7
 	tst.w	d0
 	rts
 .cut:	move.w	#1,w_cut
@@ -3022,7 +3042,10 @@ w_systems:
 	bra	.less
 .s0:	move.w	d7,d0
 	bsr	w_lose_control
-	bra	.less
+	bne	.less
+	cmp.w	#1,w_campaign		; (SO1 : a hit that finds no stabiliser left does not count)
+	bne	.less
+	bra	.l
 .s6:	tst.w	d3
 	bne.s	.l
 	cmp.b	#5,$67ac(a5,d7.w)
@@ -3030,7 +3053,7 @@ w_systems:
 	addq.b	#1,$67ac(a5,d7.w)
 	bra	.less
 .s5:	tst.w	d3			; a weapon
-	bne.s	.l
+	bne	.l
 	move.w	d7,d0
 	bsr	w_slots
 	move.b	(a0),d0
@@ -3129,20 +3152,29 @@ w_foe_near:
 	rts
 
 ; d0.w = ship : a stabiliser lost, of 4 (0x2d0a9) ; it may spin, 30 to 50 steps ; the player without any left : the end.
+; -> d0.w (Z), its result (SO1 looks at it) : the count if none was left (0 or less), 0 when another ship's reaches 0, -1 the
+; player's, else the count left.
 w_lose_control:
 	tst.b	O_STABLE(a5,d0.w)
-	ble.s	.f
+	ble.s	.n
 	subq.b	#1,O_STABLE(a5,d0.w)
 	bne.s	.a
 	tst.w	d0
-	bne.s	.f
+	bne.s	.z
 	tst.w	G_MORTAL(a5)
-	beq.s	.f
+	beq.s	.m
 	tst.w	$86e6(a5)
-	bne.s	.f
+	bne.s	.m
 	move.w	#4,G_PAUSE(a5)
-.f:	rts
-.a:	move.w	d7,-(sp)
+.m:	moveq	#-1,d0
+	rts
+.z:	moveq	#0,d0
+	rts
+.n:	move.b	O_STABLE(a5,d0.w),d0
+	ext.w	d0
+	rts
+.a:	move.w	d0,-(sp)		; (the ship : its count, the result)
+	move.w	d7,-(sp)
 	move.w	d0,d7
 	bsr	w_recovers
 	bne.s	.e
@@ -3156,6 +3188,9 @@ w_lose_control:
 	moveq	#8,d1
 	bsr	w_state
 .e:	move.w	(sp)+,d7
+	move.w	(sp)+,d0
+	move.b	O_STABLE(a5,d0.w),d0
+	ext.w	d0
 	rts
 
 ; d0.w = ship, d1.w = +1 or -1 : damage of its engines, 0 to 3 (0xd899).
@@ -3334,7 +3369,10 @@ w_systems_player:
 	bne.s	.s41
 	moveq	#0,d0
 	bsr	w_lose_control
-	subq.w	#1,d5
+	bne.s	.s40
+	cmp.w	#1,w_campaign		; (SO1 : as in w_systems)
+	beq	.l
+.s40:	subq.w	#1,d5
 	bra	.l
 .s41:	ext.w	d0
 	cmp.w	$26(a4),d0
@@ -4498,4 +4536,10 @@ w_box_seen:	ds.l	1		; (w_seen : the box of an object's image against the view, o
 	section	bss
 w_depth:	ds.w	1		; explosions that cause one another
 w_cut:		ds.w	1
+	section	text
+	section	data
+	ifnd	FL_CAMPAIGN
+FL_CAMPAIGN	equ	0
+	endif
+w_campaign:	dc.w	FL_CAMPAIGN	; the campaign's rules : 0 Wing Commander II, 1 Special Operations 1 (flight.CAMPAIGN)
 	section	text

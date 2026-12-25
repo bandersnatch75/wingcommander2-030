@@ -4032,9 +4032,15 @@ a_follow:
 	bne.s	.c
 .b:	move.w	A_SINCE(a5),d0
 	cmp.w	#-1,d0
+	blt.s	.up
+	cmp.w	#1,w_campaign		; (SO1 : no wingman, the others go at once)
+	bne.s	.b1
+	cmp.w	G_WINGMAN(a5),d7
+	bne.s	.free
+.b1:	cmp.w	#-1,d0
 	beq.s	.c
-	bgt.s	.down
-	addq.w	#1,A_SINCE(a5)
+	bra.s	.down
+.up:	addq.w	#1,A_SINCE(a5)
 	bra.s	.c
 .down:	subq.w	#1,A_SINCE(a5)
 	subq.w	#1,d0

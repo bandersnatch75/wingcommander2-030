@@ -237,7 +237,7 @@ explain the choices to the owner in French.
   its transfer of a WC2 pilot : `scripts/so1_transfer_test.sh`, `tools-py/wc/so1_transfer.py` ; `DECOMP_EXE=orig/gog/SO1.EXE decomp.py ADR` ; `somap.py show ADR` : the code's
   changes of a function, constants and variables included ; `BENCH_EXE=SO1.EXE test_flight.py` : the WC2 models against SO1.EXE, the data in WC2's layout : `somap.to_wc2` ; the same for test_loop, test_weapons,
   test_ai, test_eject, test_lock, test_views, test_instruments, test_mission, test_jumps : docs/analysis.md "The flight's tests on SO1.EXE" ; SO1's real changes in the models
-  behind `flight.CAMPAIGN == 1` ; a word holding a DGROUP offset : `somap.POINTERS` / `FAR` ; an offset given as an argument : `test_flight.WORK` ; writing a state :
+  behind `flight.CAMPAIGN == 1`, in the 68030 behind `w_campaign` = 1 (weapons.i ; its start `-DFL_CAMPAIGN=n` ; `CAMPAIGN=1 scripts/loop68_test.sh`) ; a word holding a DGROUP offset : `somap.POINTERS` / `FAR` ; an offset given as an argument : `test_flight.WORK` ; writing a state :
   `Original.put`, a variable's address : `Original.dsa` ; SO1's start states : `build/data/so1` (data of the copy) ; `TRACE_BLOCKS=1` : a call that does not return).
 - **The installer** (`src/install.i`, docs/decisions.md 2026-12-23 : the player's copy converted on the Falcon, as WC1's `convert.i`) : CAMP.PRG's first start
   (`src/campinst.i`, falcon.i's pre_video, TOS text) makes what is missing from WC2.EXE, SO1.EXE, SO2.EXE and GAMEDAT\ next to it : `DATA\TEXTS.DAT`, `DATA\MUSIC.DAT`

@@ -36,6 +36,8 @@ if OTHER:
     bench.Bench.dgroup = lambda self: somap.to_wc2(_raw(self), _PATH, self.base + bench.DGROUP)
     bench.Bench.dgroup_raw = _raw
     f.CAMPAIGN = {"SO1.EXE": 1, "SO2.EXE": 2}[NAME]
+if os.environ.get("MODEL_CAMPAIGN"):                        # (a control : the model with another campaign's rules than the executable's)
+    f.CAMPAIGN = int(os.environ["MODEL_CAMPAIGN"])
 
 
 def X(off):

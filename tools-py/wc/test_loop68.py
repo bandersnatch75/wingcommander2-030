@@ -71,6 +71,7 @@ OPS = dict({k: 1 + n for n, k in enumerate(NAMES)}, **{k: AI_FIRST + n - 1 for k
            **{k: MS_FIRST + n for k, n in MS_NAMES.items()}, **{k: VC_FIRST + n for k, n in VC_NAMES.items()},
            **{k: JP_FIRST + n for k, n in JP_NAMES.items()}, **EJ_OPS, **VW_OPS)
 OPS.update({"eject, destroy": OPS["destroy"], "eject, end of life": OPS["timers"], "views, camera": OPS["camera"]})
+f.CAMPAIGN = int(os.environ.get("CAMPAIGN") or 0)               # (1 : Special Operations 1's rules, as LOOPT -DFL_CAMPAIGN=1)
 ONLY = os.environ.get("ONLY", "")                           # (functions whose name contains it ; "ai" : those of the AI)
 NAMES = [k for k in OPS if (k in AI_NAMES if ONLY == "ai" else ONLY in k)]
 # registers of the functions of src/weapons.i, from the arguments of test_weapons.py : d0-d7, a0, a1

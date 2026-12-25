@@ -909,7 +909,10 @@ scripts/loop68_test.sh` (0 gap).
     SO1 ; the state "lock" is SO1's series 2 mission 1 (the same PCSHIP.V03) ; `TRACE_BLOCKS=1` : the last blocks of a call that does
     not return ; `STACK=adr`, `CALLER=adr,...` (test_weapons) ; `CALLERS_EXE` (callers.py) ; SO1's start states in `build/data/so1`.
     test_views : the model reads the clock as the call ended (a tick during it crossed a blink's phase).
-  - *Real changes of SO1* (modelled behind `flight.CAMPAIGN == 1`, not yet in the 68030) : `destroy` 0x2e530 (W[7D16] a depth
+  - *Real changes of SO1* (modelled behind `flight.CAMPAIGN == 1` ; the 68030 behind `w_campaign` = 1, weapons.i : `w_destroy`,
+    `w_lose_control`'s result, `w_systems` and `w_systems_player`'s hit count, ai.i `a_follow` ; `CAMPAIGN=1 scripts/loop68_test.sh` : 0 gap,
+    as without ; controls : the model's rules against the other's (`MODEL_CAMPAIGN=n` for the bench's tests, LOOPT left at 0) find
+    gaps in destroy, systems and the case "order 4, no wingman" of test_ai, made for follow's path) : `destroy` 0x2e530 (W[7D16] a depth
     counter : the marks cleared at 0 ; 1 at once when marked or `STATE == 9`) ; `systems` 0x2d23b / `systems_player` 0x2d6c9 (the hit
     count goes down only if `lose_control` 0x2d0a9 returns non-zero : 0 for another ship reaching 0, -1 for the player) ; `follow`
     0x3cbc5 (no wingman, 468B = -1 : a ship in formation that is not the wingman calls `patience` 0x3cb83 at once, not after the
