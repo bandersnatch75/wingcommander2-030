@@ -13,15 +13,16 @@ tools/venv/bin/python tools-py/wc/make_cmtext.py > /dev/null
 tools/bin/vasmm68k_mot -m68030 -Ftos -quiet -I src -I build/data -o "$HD/INSTT.PRG" src/inst_t.s || exit 1
 rm -rf "$HD/DATA"
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$HATARI" ${HATARI_OPTS[*]/$ROOT\/emu\/hd/$HD} --sound off --fast-forward on --conout 2 \
-  --run-vbls "${1:-3000}" --auto "C:\\INSTT.PRG" 2>&1 | grep -a "INSTT\|GOG"
+  --run-vbls "${1:-6000}" --auto "C:\\INSTT.PRG" 2>&1 | grep -a "INSTT\|GOG"
 REF="$ROOT/build/install/ref"; mkdir -p "$REF"
 tools/venv/bin/python tools-py/wc/make_music.py "$REF/MUSIC.DAT" > /dev/null
 tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$REF/TEXTS.DAT"
+for c in 1 2; do CAMPAIGN=$c tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$REF/TEXTS$c.DAT"; done
 tools/venv/bin/python tools-py/make_flight.py pieces "$REF"           # (FLIGHT.DAT's pieces the installer makes : NAME.BIN)
 bad=0
 echo "FLIGHT.DAT :"
 tools/venv/bin/python tools-py/wc/cmp_flight.py build/campaign/hd/DATA/FLIGHT.DAT "$HD/DATA/FLIGHT.DAT" | sed 's/^/  /' || bad=1
-for n in -1:SCENE.IN -1.r:SCENE.INR 100:FLYSCENE.IN 100.r:FLYSCENE.INR; do
+for n in -1:SCENE.IN -1.r:SCENE.INR 100:FLYSCENE.IN 100.r:FLYSCENE.INR -1c1:SCENE1.IN -1c1.r:SCENE1.INR -1c2:SCENE2.IN -1c2.r:SCENE2.INR; do
   f="build/scene/in/${n%%:*}"; g="$HD/DATA/${n#*:}"
   if cmp -s "$f" "$g"; then echo "${n#*:} : same ($(wc -c < "$f") bytes)"; else echo "${n#*:} : DIFFERS"; cmp "$f" "$g" | head -1; bad=1; fi
 done

@@ -69,6 +69,7 @@ def main():
     L += [f"IN_HEAD\tequ\t{make_fly.HEAD}", f"IN_VERSION\tequ\t{make_fly.VERSION}", f"IN_CPSIZE\tequ\t{make_fly.COCKPIT_SIZE}",
           f"IN_NPIECES\tequ\t{len(make_fly.PIECES)}", f"IN_TLROWS\tequ\t{make_fly.TL_ROWS}",
           f"CT_AT\tequ\t${make_cmtext.AT:x}", f"CT_LEN\tequ\t${make_cmtext.LEN:x}"]   # (CAMP's texts : make_cmtext.py)
+    L += [f"CT_AT{k}\tequ\t${make_cmtext.ATS[k][1]:x}" for k in (1, 2)]   # (SO1.EXE's, SO2.EXE's : DATA\TEXTS1.DAT, TEXTS2.DAT)
     out.write_text("\n".join(L) + "\n")
     print(f"insttab.i : {len(state68.MAP)} fields, the views' axes -> {out}")
 

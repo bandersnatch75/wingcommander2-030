@@ -1311,8 +1311,18 @@ bss_engine:					; (campaign.i : cleared before each run)
 name_in:	dc.b	"DATA\FLYSCENE.IN",0
 name_inr:	dc.b	"DATA\FLYSCENE.INR",0
 	else
+	ifd	CAMPAIGN
+	if	CM_CAMPAIGN>0			; (Special Operations 1, 2 : DATA\SCENE1.IN, SCENE2.IN : make_scene.py -1 with CAMPAIGN=n, the installer's)
+name_in:	dc.b	"DATA\SCENE",'0'+CM_CAMPAIGN,".IN",0
+name_inr:	dc.b	"DATA\SCENE",'0'+CM_CAMPAIGN,".INR",0
+	else
 name_in:	dc.b	"DATA\SCENE.IN",0
 name_inr:	dc.b	"DATA\SCENE.INR",0
+	endc
+	else
+name_in:	dc.b	"DATA\SCENE.IN",0
+name_inr:	dc.b	"DATA\SCENE.INR",0
+	endc
 	endc
 m_nofile:	dc.b	"DATA\SCENE.IN : not there, or too short",13,10,0
 m_failed:	dc.b	"Stopped at",0

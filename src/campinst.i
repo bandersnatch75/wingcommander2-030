@@ -51,7 +51,7 @@ cm_texts_load:
 	rts
 
 	ifd	CM_CAMPAIGN			; (given on the command line : campaign.i, included later, sets 0 else)
-cm_n_texts:	dc.b	"DATA\TEXTS",'0'+CM_CAMPAIGN,".DAT",0	; (SO1.EXE's range : make_cmtext.py ; not yet made by the installer)
+cm_n_texts:	dc.b	"DATA\TEXTS",'0'+CM_CAMPAIGN,".DAT",0	; (SO1.EXE's, SO2.EXE's range : make_cmtext.py, the installer's in_texts1, 2)
 	else
 cm_n_texts:	dc.b	"DATA\TEXTS.DAT",0
 	endc

@@ -23,14 +23,17 @@ if [ -n "$TEST" ]; then
   mkdir -p "$HDN/DATA"                                          # (the music made by Python : the scripts' timing without the installation ;
   [ -n "$INSTALL" ] && rm -f "$HDN/DATA/MUSIC.DAT" || tools/venv/bin/python tools-py/wc/make_music.py "$HDN/DATA/MUSIC.DAT" > /dev/null  #  INSTALL=1 : CAMP makes it)
   [ -n "$INSTALL" ] && rm -f "$HDN/DATA/TEXTS.DAT" || tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$HDN/DATA/TEXTS.DAT"
+  [ -n "$INSTALL" ] && rm -f "$HDN/DATA/TEXTS1.DAT" "$HDN/DATA/TEXTS2.DAT"
   tools/venv/bin/python tools-py/wc/check_menus.py events "$TEST" > "$HDN/CAMPTEST.I" || exit 1
   MENU="-DTRACE=1 -DCM_TEST=1 -I $HDN"
 fi
 tools/venv/bin/python tools-py/wc/make_cmtext.py > /dev/null || exit 1
-if [ -n "$CAMPAIGN" ]; then                                     # (SO1's texts : DATA\TEXTS1.DAT, not made by the installer yet)
-  CAMPAIGN=$CAMPAIGN tools/venv/bin/python tools-py/wc/make_cmtext.py > /dev/null || exit 1
-  CAMPAIGN=$CAMPAIGN tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$HDN/DATA/TEXTS$CAMPAIGN.DAT" || exit 1
-fi
+[ -n "$CAMPAIGN" ] && { CAMPAIGN=$CAMPAIGN tools/venv/bin/python tools-py/wc/make_cmtext.py > /dev/null || exit 1; }   # (cmtextN.i)
+mkdir -p "$HDN/DATA"
+for c in 1 2; do                                                # (the Special Operations' texts : the installer's too ; all there, or CAMP installs)
+  [ -n "$TEST" ] && [ -n "$INSTALL" ] && continue
+  [ -s "$HDN/DATA/TEXTS$c.DAT" ] || CAMPAIGN=$c tools/venv/bin/python tools-py/wc/make_cmtext.py dat "$HDN/DATA/TEXTS$c.DAT" || exit 1
+done
 tools/bin/vasmm68k_mot -m68030 -Ftos -tos-flags=7 -quiet -DCAMPAIGN=1 $MENU $OPTS -I src -I build/data -L "$HDN.lst" -o "$HDN/CAMP.PRG" src/play.s || exit 1
 # (the scenes of the flight, FSCENE.PRG : its memory, scripts/flyscene.sh's ; the missions : tools-py/make_missions.py)
 tools/bin/vasmm68k_mot -m68030 -Ftos -tos-flags=7 -quiet -DFLIGHT_CHILD=1 -I src -I build/data -o "$HDN/FSCENE.PRG" src/play.s || exit 1
@@ -39,15 +42,17 @@ tools/bin/vasmm68k_mot -m68030 -Ftos -tos-flags=7 -quiet -DFLIGHT_CHILD=1 -I src
 [ -n "$TEST" ] && [ -n "$INSTALL" ] && rm -f "$HDN/DATA/FLIGHT.DAT" "$HDN/DATA/"CPIT*.DAT   # (INSTALL=1 : CAMP makes them too)
 [ -n "$TEST" ] && [ -z "$INSTALL" ] && [ ! -s "$HDN/DATA/FLIGHT.DAT" ] && cp build/campaign/hd/DATA/FLIGHT.DAT build/campaign/hd/DATA/CPIT*.DAT "$HDN/DATA/"  # (else CAMP's installer would make them)
 IN=build/scene/in; mkdir -p "$IN"
-for N in -1$C 100; do for R in "" .r; do             # (the memory of the new game's introduction ; of a mission's script ; the same with a Roland)
+for N in -1 -1c1 -1c2 100; do for R in "" .r; do             # (the memory of the new game's introduction ; of a mission's script ; the same with a Roland)
   [ -s "$IN/$N$R" ] && continue
   echo "Preparing the memory $N$R (once)..."
   if [ -n "$R" ]; then export BENCH_CFG="v r904 c25 d1"; else unset BENCH_CFG; fi
-  tools/venv/bin/python tools-py/wc/make_scene.py "${N%c*}" "$IN/$N$R" || exit 1
+  CN=; [ "$N" != "${N#*c}" ] && CN="${N#*c}"
+  CAMPAIGN=$CN tools/venv/bin/python tools-py/wc/make_scene.py "${N%c*}" "$IN/$N$R" || exit 1
 done; done
 mkdir -p "$HDN/DATA"; rm -f "$HDN"/SCENE.IN* "$HDN"/FLYSCENE.IN*
-if [ -n "$TEST" ] && [ -n "$INSTALL" ]; then rm -f "$HDN/DATA"/SCENE.IN* "$HDN/DATA"/FLYSCENE.IN*   # (INSTALL=1 : CAMP makes them)
-else cp "$IN/-1$C" "$HDN/DATA/SCENE.IN"; cp "$IN/-1$C.r" "$HDN/DATA/SCENE.INR"; cp "$IN/100" "$HDN/DATA/FLYSCENE.IN"; cp "$IN/100.r" "$HDN/DATA/FLYSCENE.INR"; fi
+if [ -n "$TEST" ] && [ -n "$INSTALL" ]; then rm -f "$HDN/DATA"/SCENE*.IN* "$HDN/DATA"/FLYSCENE.IN*   # (INSTALL=1 : CAMP makes them)
+else for c in "" 1 2; do cp "$IN/-1${c:+c$c}" "$HDN/DATA/SCENE$c.IN"; cp "$IN/-1${c:+c$c}.r" "$HDN/DATA/SCENE$c.INR"; done
+  cp "$IN/100" "$HDN/DATA/FLYSCENE.IN"; cp "$IN/100.r" "$HDN/DATA/FLYSCENE.INR"; fi
 HD="$HDN" source scripts/hatari-common.sh
 if [ -n "$TEST" ]; then
   printf 'screenshot %s\nm $3c0-$3ff\n' "$HDN.png" > "$HDN.ini"

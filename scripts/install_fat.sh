@@ -26,7 +26,7 @@ echo "--- DATA\\ on the disk : $(ls "$M/DATA" | grep -v '^\._' | wc -l | tr -d '
 bad=0
 for f in "$REF"/*.DAT "$REF"/*.BIN; do n=$(basename "$f"); cmp -s "$f" "$M/DATA/$n" || { echo "$n : DIFFERENT or missing"; bad=$((bad+1)); }; done
 for f in build/install/hd/DATA/FLIGHT.DAT build/install/hd/DATA/CPIT*.DAT; do n=$(basename "$f"); cmp -s "$f" "$M/DATA/$n" || { echo "$n : DIFFERENT or missing"; bad=$((bad+1)); }; done
-for n in -1:SCENE.IN -1.r:SCENE.INR 100:FLYSCENE.IN 100.r:FLYSCENE.INR; do
+for n in -1:SCENE.IN -1.r:SCENE.INR 100:FLYSCENE.IN 100.r:FLYSCENE.INR -1c1:SCENE1.IN -1c1.r:SCENE1.INR -1c2:SCENE2.IN -1c2.r:SCENE2.INR; do
   cmp -s "build/scene/in/${n%%:*}" "$M/DATA/${n#*:}" || { echo "${n#*:} : DIFFERENT or missing"; bad=$((bad+1)); }
 done
 cmp -s orig/gog/GAMEDAT/FONTS.FNT "$M/GAMEDAT/FONTS.FNT" || { echo "GAMEDAT changed"; bad=$((bad+1)); }

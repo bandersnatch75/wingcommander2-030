@@ -3417,18 +3417,43 @@ in_texts:
 	movem.l	d1/a0-a1,-(sp)
 	lea	in_n_exe(pc),a0
 	move.l	#CT_AT,d0
+	lea	in_n_texts(pc),a1
+	bsr.s	in_texts_of
+	movem.l	(sp)+,d1/a0-a1
+	rts
+; DATA\TEXTS1.DAT, DATA\TEXTS2.DAT : the same range of SO1.EXE, SO2.EXE (make_cmtext.ATS).
+in_texts1:
+	movem.l	d1/a0-a1,-(sp)
+	lea	in_n_so1(pc),a0
+	move.l	#CT_AT1,d0
+	lea	in_n_texts1(pc),a1
+	bsr.s	in_texts_of
+	movem.l	(sp)+,d1/a0-a1
+	rts
+in_texts2:
+	movem.l	d1/a0-a1,-(sp)
+	lea	in_n_so2(pc),a0
+	move.l	#CT_AT2,d0
+	lea	in_n_texts2(pc),a1
+	bsr.s	in_texts_of
+	movem.l	(sp)+,d1/a0-a1
+	rts
+; a0 = the program, d0.l = where, a1 = the file made -> d0.l = 0 : written.
+in_texts_of:
+	movem.l	d1/a0-a2,-(sp)
+	move.l	a1,a2
 	move.l	#CT_LEN,d1
 	move.l	a5,a1
 	bsr	in_read
 	cmp.l	#CT_LEN,d0
 	bne.s	.e
-	lea	in_n_texts(pc),a0
+	move.l	a2,a0
 	move.l	a5,a1
 	move.l	#CT_LEN,d0
 	bsr	in_write
 	bra.s	.r
 .e:	moveq	#-1,d0
-.r:	movem.l	(sp)+,d1/a0-a1
+.r:	movem.l	(sp)+,d1/a0-a2
 	rts
 
 ; -> WC2.EXE's image at a5 + IN_RIMG, its far pointers relocated for segment IN_BASESEG. d0.l < 0 : an error.
@@ -3511,7 +3536,7 @@ in_reloc:
 .r:	movem.l	(sp)+,d1-d7/a0-a4
 	rts
 
-; -> the four files of the scenes' memory made (sr_dumps : each its size, its pieces sorted by source, its literal bytes). d0.l < 0 : an error.
+; in_scg = the first : -> four files of the scenes' memory made (sr_dumps : each its size, its pieces sorted by source, its literal bytes). d0.l < 0 : an error.
 in_scenes:
 	movem.l	d1-d7/a0-a6,-(sp)
 	bsr	in_reloc
@@ -3524,7 +3549,9 @@ in_scenes:
 	tst.l	d0
 	beq	.e0
 	move.l	d0,in_scbuf
-	lea	sr_dumps,a4		; each : its buffer zeroed, its pieces' pointer and count
+	lea	sr_dumps,a4
+	move.w	in_scg,d0
+	lea	(a4,d0.w*8),a4		; each : its buffer zeroed, its pieces' pointer and count
 	lea	in_scp,a2
 	moveq	#0,d7
 .d:	move.l	(a4),a3
@@ -3611,6 +3638,8 @@ in_scenes:
 	bra	.s
 .lit:	lea	in_scp,a2		; the literal bytes, then the files
 	lea	sr_dumps,a4
+	move.w	in_scg,d0
+	lea	(a4,d0.w*8),a4
 	moveq	#0,d7
 .dl:	move.l	(a2),a3
 	addq.l	#8,a2
@@ -3898,6 +3927,12 @@ in_install:
 	bmi.s	.go
 	lea	in_n_scenes(pc),a0
 	bsr	in_exists
+	bmi.s	.go
+	lea	in_n_texts2(pc),a0
+	bsr	in_exists
+	bmi.s	.go
+	lea	in_n_scenes2(pc),a0
+	bsr	in_exists
 	bpl	.ok
 .go:	lea	in_t_first(pc),a0
 	bsr	in_print
@@ -3928,7 +3963,25 @@ in_install:
 	lea	in_t_copy(pc),a0
 	tst.l	d0
 	bne	.free
-.mu:	lea	in_n_music(pc),a0	; DATA\MUSIC.DAT
+.mu:	lea	in_n_texts1(pc),a0	; DATA\TEXTS1.DAT, TEXTS2.DAT (Special Operations 1, 2)
+	bsr	in_exists
+	bpl.s	.t2
+	lea	in_n_texts1(pc),a0
+	bsr	in_print
+	bsr	in_texts1
+	lea	in_t_copy(pc),a0
+	tst.l	d0
+	bne	.free
+.t2:	lea	in_n_texts2(pc),a0
+	bsr	in_exists
+	bpl.s	.mu0
+	lea	in_n_texts2(pc),a0
+	bsr	in_print
+	bsr	in_texts2
+	lea	in_t_copy(pc),a0
+	tst.l	d0
+	bne	.free
+.mu0:	lea	in_n_music(pc),a0	; DATA\MUSIC.DAT
 	bsr	in_exists
 	bpl.s	.fl
 	lea	in_n_music(pc),a0
@@ -3936,7 +3989,7 @@ in_install:
 	bsr	in_music
 	lea	in_t_copy(pc),a0
 	tst.l	d0
-	bmi.s	.free
+	bmi	.free
 	lea	in_n_music(pc),a0
 	move.l	a5,a1
 	bsr	in_write
@@ -3960,9 +4013,20 @@ in_install:
 	bra.s	.free
 .sc:	lea	in_n_scenes(pc),a0	; DATA\SCENE.IN(R), DATA\FLYSCENE.IN(R) (the last one written last)
 	bsr	in_exists
-	bpl.s	.done
+	bpl.s	.sc2
 	lea	in_t_scenes(pc),a0
 	bsr	in_print
+	clr.w	in_scg
+	bsr	in_scenes
+	lea	in_t_flight_err(pc),a0
+	tst.l	d0
+	bne.s	.free
+.sc2:	lea	in_n_scenes2(pc),a0	; DATA\SCENE1.IN(R), DATA\SCENE2.IN(R) (Special Operations 1, 2 ; the last one last)
+	bsr	in_exists
+	bpl.s	.done
+	lea	in_t_scenes2(pc),a0
+	bsr	in_print
+	move.w	#4,in_scg
 	bsr	in_scenes
 	lea	in_t_flight_err(pc),a0
 	tst.l	d0
@@ -4015,6 +4079,8 @@ in_t_key:	dc.b	"Press a key.",0
 in_t_flight:	dc.b	"DATA\FLIGHT.DAT, DATA\CPITnn.DAT (the flights : a few minutes)",0
 in_t_scenes:	dc.b	"DATA\SCENE.IN(R), DATA\FLYSCENE.IN(R) (the scenes)",0
 in_n_scenes:	dc.b	"DATA\FLYSCENE.INR",0
+in_t_scenes2:	dc.b	"DATA\SCENE1.IN(R), DATA\SCENE2.IN(R) (Special Operations)",0
+in_n_scenes2:	dc.b	"DATA\SCENE2.INR",0
 in_t_flight_err: dc.b	"WC2.EXE or GAMEDAT\ missing or not the GOG version, or the disk full.",0
 in_t_nl:	dc.b	13,10,0
 in_n_data:	dc.b	"DATA",0
@@ -4022,6 +4088,8 @@ in_n_exe:	dc.b	"WC2.EXE",0
 in_n_so1:	dc.b	"SO1.EXE",0
 in_n_so2:	dc.b	"SO2.EXE",0
 in_n_texts:	dc.b	"DATA\TEXTS.DAT",0
+in_n_texts1:	dc.b	"DATA\TEXTS1.DAT",0
+in_n_texts2:	dc.b	"DATA\TEXTS2.DAT",0
 in_n_a00:	dc.b	"GAMEDAT\MUSIC.A00",0
 in_n_r00:	dc.b	"GAMEDAT\MUSIC.R00",0
 in_n_strax:	dc.b	"GAMEDAT\STRAX.DRV",0
@@ -4081,6 +4149,7 @@ in_flwh:	ds.w	1
 in_flerr:	ds.w	1
 in_p0:		ds.l	2
 in_cptab:	ds.b	IN_CPSIZE*64
+in_scg:		ds.w	1		; (in_scenes : the first of its four dumps in sr_dumps)
 in_scbuf:	ds.l	1		; (in_scenes : the four dumps, IN_SCSIZE each)
 in_scp:		ds.l	8		; (each : its next piece, the pieces left)
 in_a5:		ds.l	1		; (in_setup's a5)

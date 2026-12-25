@@ -1,6 +1,6 @@
 ==============================================================================
        Wing Commander II 030 - Atari Falcon030 and TT030 port
-                       version 0.3 (test version)
+                       version 0.4 (test version)
 ==============================================================================
 
 Wing Commander II 030 is an unofficial, non-commercial port of Wing Commander
@@ -12,11 +12,14 @@ version), and the Atari converts it once, at the first start.
 This is a test version, developed and tested under the Hatari emulator.
 Thank you for trying it and for reporting what you see (section 6).
 
+New in 0.4: Special Operations 1 and 2, the two add-on campaigns (SO1.PRG
+and SO2.PRG), with their new ships, weapons and missions; two cheats in
+flight, Ctrl I (invulnerable) and Ctrl K (the target destroyed) (section 4).
+Players of 0.3: copy the new programs over the old ones; the first start of
+any of them makes the new files in DATA (the others are kept).
+
 New in 0.3: a new sound choice on the Falcon, DIGITAL INSTRUMENTS (BETA): the
-music of the Roland MT-32 played by sampled instruments on the DSP (section
-4). Fixed: the opening's orchestra now plays at its own pace (it skipped
-steps), and a crash in flight when the navigation screen showed a point off
-the radar.
+music of the Roland MT-32 played by sampled instruments on the DSP.
 
 
 ------------------------------------------------------------------------------
@@ -42,12 +45,14 @@ the radar.
 2. INSTALLATION
 ------------------------------------------------------------------------------
 
-  1. Copy the four programs (WC2.PRG, FLIGHT.PRG, FLIGHT8.PRG, FSCENE.PRG)
-     and the folder DATA of the archive (it holds SAMPLES.DAT, the sampled
+  1. Copy the six programs (WC2.PRG, SO1.PRG, SO2.PRG, FLIGHT.PRG,
+     FLIGHT8.PRG, FSCENE.PRG) and the folder DATA of the archive (it holds SAMPLES.DAT, the sampled
      instruments) into a folder of the hard disk.
   2. Copy WC2.EXE, SO1.EXE, SO2.EXE and the whole folder GAMEDAT of your GOG
      copy into that same folder:
          WC2.PRG
+         SO1.PRG
+         SO2.PRG
          FLIGHT.PRG
          FLIGHT8.PRG
          FSCENE.PRG
@@ -56,15 +61,16 @@ the radar.
          SO1.EXE
          SO2.EXE
          GAMEDAT\...
-  3. Run WC2.PRG from the desktop.
+  3. Run WC2.PRG from the desktop (Wing Commander II); SO1.PRG and SO2.PRG
+     start Special Operations 1 and 2, as SO1.EXE and SO2.EXE on the PC.
 
 At the first start the program checks your copy (size and CRC32 of each file
 it reads; a file missing or different is named on the screen), then converts
-it into the folder DATA (12 files, about 11 MB written; about 2 minutes under
+it into the folder DATA (20 files, about 13 MB written; about 2 minutes under
 the Hatari emulator, it can take longer on a real machine). The next starts
 read DATA directly. Keep WC2.EXE and GAMEDAT: the game still reads the
 scenes, the speech and the pictures there, and saves your games in
-SAVEGAME.WC2. To convert again, delete the files of DATA except SAMPLES.DAT.
+SAVEGAME.WC2 (Special Operations: SAVEGAME.SO1, SAVEGAME.SO2). To convert again, delete the files of DATA except SAMPLES.DAT.
 
 
 ------------------------------------------------------------------------------
@@ -90,7 +96,9 @@ SAVEGAME.WC2. To convert again, delete the files of DATA except SAMPLES.DAT.
     tried on a real Falcon: its DSP may be short of time (crackles or a
     slower music: please report).
 
-Not yet: Special Operations 1 and 2.
+  - Special Operations 1 and 2: their introductions, menus and missions,
+    a pilot transferred from Wing Commander II (or, for the second, from
+    the first Special Operations).
 
 If a program crashes, it goes back to the desktop with "Exception", a
 number and two addresses: please note that line.

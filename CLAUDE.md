@@ -13,7 +13,8 @@ explain the choices to the owner in French.
   C: of the Falcon, flat).
 - `scripts/fresh.sh [FOLDER]`: a player's first start in a window : a clean drive (`build/fresh/hd`) with only the GOG copy and the
   released programs (CAMP with the sound's choice, FLIGHT, FLIGHT8, FSCENE), no `DATA\` : install, opening, campaign (`KEEP=1` : the drive kept).
-- **Release** : `scripts/release.sh VERSION` (readme.txt of that version, clean tree : `build/release/WC2/` = WC2.PRG (CAMP with SND_MENU), FLIGHT,
+- **Release** : `scripts/release.sh VERSION` (readme.txt of that version, clean tree : `build/release/WC2/` = WC2.PRG (CAMP with SND_MENU), SO1.PRG, SO2.PRG
+  (the same with `-DCM_CAMPAIGN=1`, `2` : Special Operations, as SO1.EXE, SO2.EXE), FLIGHT,
   FLIGHT8, FSCENE, README/LICENSE/LGPL.TXT ; audited ; `wingcommander2-030-VERSION.zip`), then `scripts/release-check.sh` (the install, then the 4 key
   configurations and the TT : `shots/rcheck/*.png`, look at them all ; ~10 min), `git tag -a vVERSION`, the audit `--since origin/main` at 0, `git push origin
   master:main` with the tag, `gh release create` (repository bandersnatch75/wingcommander2-030, public).
@@ -259,11 +260,13 @@ explain the choices to the owner in French.
   `build/data/insttab.i` : `make_insttab.py`, our tables : state68's map, the views' axes, no_pilot, flight_patch, PIECES's numbers).
   install_test.sh : FLIGHT.DAT piece by piece (`tools-py/wc/cmp_flight.py`) and the CPITs against make_missions.py's, the pieces alone
   (`make_flight.py pieces` : NAME.BIN, SETS.BIN). FLIGHT.DAT no longer depends on the missions (recipe ; `make_flight.recipe`, 164 sets).
-  **`DATA\SCENE.IN(R)` and `DATA\FLYSCENE.IN(R)`** (the PC's memory at a scene's start, make_scene.py -1 and 100 ; read by SCENE, CAMP, FSCENE from `DATA\`)
+  **`DATA\SCENE.IN(R)` and `DATA\FLYSCENE.IN(R)`** (the PC's memory at a scene's start, make_scene.py -1 and 100 ; read by SCENE, CAMP, FSCENE from `DATA\`),
+  **`DATA\SCENE1.IN(R)`, `SCENE2.IN(R)`** (make_scene.py -1 with CAMPAIGN=1, 2 : SO1.PRG's, SO2.PRG's ; `in_scenes` by four, `in_scg`), **`DATA\TEXTS1.DAT`,
+  `TEXTS2.DAT`** (`in_texts1`, `in_texts2` : SO1.EXE's, SO2.EXE's range)
   : made by the 68030 too (`in_scenes`, after FLIGHT.DAT ; `in_reloc` : WC2.EXE's image relocated at the bench's segment 830h) from recipes :
   `tools-py/wc/scene_recipe.py IN OUT.json` (the dump covered by pieces of WC2.EXE's image, WC2.EXE, SO1/SO2.EXE, GAMEDAT's files and blocks, 12 bytes
   at least, small fixups allowed ; the rest literal : the bench's pointers and counters, 0 window of the original ; `apply` rebuilds it, checked)
-  -> `build/scene/recipe/*.json` -> `tools-py/wc/make_scenerec.py` -> `build/data/scenerec.i` (~82 KB literal, 4682 pieces ; CAMP.PRG 550 KB).
+  -> `build/scene/recipe/*.json` -> `tools-py/wc/make_scenerec.py` -> `build/data/scenerec.i` (8 dumps : ~183 KB literal, 10811 pieces).
   Made again when make_scene.py's dumps change (~3 min). install_test.sh and `INSTALL=1 campaign.sh -t` : the four identical to make_scene.py's.
   **CAMP's texts of the menus** : WC2.EXE's range 0x23310-0x23810 copied by the installer into `DATA\TEXTS.DAT` (`in_texts`, first), read by CAMP into `cm_texts`
   at its start (`cm_texts_load`, campinst.i) ; each `t_` label is `cm_texts` + its offset (`build/data/cmtext.i` : `tools-py/wc/make_cmtext.py`, offsets and lengths

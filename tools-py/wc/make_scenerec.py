@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DUMPS = (("-1", "DATA\\SCENE.IN"), ("-1.r", "DATA\\SCENE.INR"), ("100", "DATA\\FLYSCENE.IN"), ("100.r", "DATA\\FLYSCENE.INR"))
+DUMPS = (("-1", "DATA\\SCENE.IN"), ("-1.r", "DATA\\SCENE.INR"), ("100", "DATA\\FLYSCENE.IN"), ("100.r", "DATA\\FLYSCENE.INR"),
+         ("-1c1", "DATA\\SCENE1.IN"), ("-1c1.r", "DATA\\SCENE1.INR"), ("-1c2", "DATA\\SCENE2.IN"), ("-1c2.r", "DATA\\SCENE2.INR"))
+# (by four : install.i in_scenes, in_scg ; the Special Operations' : make_scene.py -1 with CAMPAIGN=1, 2)
 
 
 def source(name):

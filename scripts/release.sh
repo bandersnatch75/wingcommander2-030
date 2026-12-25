@@ -1,6 +1,6 @@
 #!/bin/bash
 # Release archive (bring your own GOG copy) : WC2.PRG (CAMP with the sound's choice : the title, the menus, the campaign, the
-# installer), FLIGHT.PRG, FLIGHT8.PRG (the TT's flight), FSCENE.PRG (the scenes inside a flight), README.TXT, LICENSE.TXT and
+# installer), SO1.PRG and SO2.PRG (the same for Special Operations 1 and 2), FLIGHT.PRG, FLIGHT8.PRG (the TT's flight), FSCENE.PRG (the scenes inside a flight), README.TXT, LICENSE.TXT and
 # LGPL.TXT (CR/LF), in a WC2 folder, zipped into build/release/wingcommander2-030-VERSION.zip ; DATA\ holds only SAMPLES.DAT (the
 # music with samples, BETA : FluidR3's samples, MIT, FLUIDR3.TXT) : the rest is made by the first start from the player's WC2.EXE,
 # SO1.EXE, SO2.EXE, GAMEDAT\. Checked : no change left in what the release is built from (src, scripts, tools-py, readme, licences),
@@ -12,11 +12,12 @@ VERSION="${1:?usage : scripts/release.sh VERSION}"
 grep -q "version $VERSION " readme.txt || { echo "readme.txt : not version $VERSION" >&2; exit 1; }
 [ -z "$(git status --porcelain --untracked-files=no -- src scripts tools-py/*.py tools-py/wc/make_*.py tools-py/wc/sampler.py Makefile readme.txt LICENSE LICENSE-LGPL)" ] || { echo "uncommitted changes" >&2; exit 1; }
 make -s build/data/fly.i build/data/opl68tab.i build/data/opl_tab.bin build/data/opl.dsp build/data/loader.boot build/data/osam.dsp build/data/smtab.i build/data/SAMPLES.DAT < /dev/null > /dev/null || { echo "build failed" >&2; exit 1; }
-tools/venv/bin/python tools-py/wc/make_cmtext.py > /dev/null || exit 1
+for c in "" 1 2; do CAMPAIGN=$c tools/venv/bin/python tools-py/wc/make_cmtext.py > /dev/null || exit 1; done
 OUT="$ROOT/build/release"; D="$OUT/WC2"
 rm -rf "$OUT"; mkdir -p "$D"
 A=(tools/bin/vasmm68k_mot -m68030 -Ftos -tos-flags=7 -quiet -I src -I build/data)
 "${A[@]}" -DCAMPAIGN=1 -DSND_MENU -o "$D/WC2.PRG" src/play.s || exit 1
+for c in 1 2; do "${A[@]}" -DCAMPAIGN=1 -DSND_MENU -DCM_CAMPAIGN=$c -o "$D/SO$c.PRG" src/play.s || exit 1; done
 "${A[@]}" -DFLIGHT_CHILD=1 -o "$D/FSCENE.PRG" src/play.s || exit 1
 "${A[@]}" -DCAMP_CHILD=1 -o "$D/FLIGHT.PRG" src/fly.s || exit 1
 "${A[@]}" -DCAMP_CHILD=1 -DSCREEN8=1 -o "$D/FLIGHT8.PRG" src/fly.s || exit 1

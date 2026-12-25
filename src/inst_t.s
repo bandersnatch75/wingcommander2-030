@@ -46,7 +46,13 @@ start:
 	bsr	in_print
 	bsr	it_clock
 	move.l	d0,it_lap0
-	bsr	in_texts		; DATA\TEXTS.DAT
+	bsr	in_texts		; DATA\TEXTS.DAT, TEXTS1.DAT, TEXTS2.DAT
+	tst.l	d0
+	bne	.err
+	bsr	in_texts1
+	tst.l	d0
+	bne	.err
+	bsr	in_texts2
 	tst.l	d0
 	bne	.err
 	bsr	in_music		; DATA\MUSIC.DAT
@@ -96,7 +102,12 @@ start:
 	bne	.err
 	lea	it_l_flight,a0
 	bsr	it_lap
+	clr.w	in_scg
 	bsr	in_scenes		; SCENE.IN, SCENE.INR, FLYSCENE.IN, FLYSCENE.INR
+	tst.l	d0
+	bne	.err
+	move.w	#4,in_scg
+	bsr	in_scenes		; SCENE1.IN, SCENE1.INR, SCENE2.IN, SCENE2.INR
 	tst.l	d0
 	bne	.err
 	lea	it_l_scenes,a0

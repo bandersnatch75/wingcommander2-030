@@ -971,6 +971,11 @@ scripts/loop68_test.sh` (0 gap).
     `make_insttab.so_map(n)`), `in_start` with MODULE.00n, SO2VIEWS read from SO2.EXE ; `scripts/install_test.sh` : all identical.
     `CAMPAIGN=2 MISSIONS="010 011" AUTO=3000 OPTS=-DNO_INTRO=1 scripts/campaign.sh -t tools-py/wc/scripts/campaign2.txt NAME 7000` : SO2's
     new game and mission 1-0 flown by FLIGHT (PCSHIP.V01, its window 320 x 70 at line 24 as the original's).
+  - *For the players* (0.4) : SO1.PRG and SO2.PRG (CAMP with `-DCM_CAMPAIGN=1`, `2`) ; the installer makes their files too : `DATA\TEXTS1.DAT`,
+    `TEXTS2.DAT` (SO1.EXE's, SO2.EXE's range of the menus' texts) and `DATA\SCENE1.IN(R)`, `SCENE2.IN(R)` (the gameflow's memory, WC2.EXE run
+    on the campaign's files : make_scene.py -1 with CAMPAIGN=n, through scene_recipe.py's recipes ; in_scenes four at a time, `in_scg`) ;
+    20 files in DATA. `INSTALL=1 CAMPAIGN=n MISSIONS=010 AUTO=3000 OPTS=-DNO_INTRO=1 scripts/campaign.sh -t ... campaign2.txt NAME 11000` :
+    the first start installing everything, then the campaign's first mission flown.
 - **CAMP's tests and the scenes' events** (fixed the same day) : `cm_test` dropped a scene's events left when the title polled
   between its click and the introduction's first scene (a menu's poll) : the Escapes were thrown away before the introduction ran ;
   now only once a scene has polled since the last event.
