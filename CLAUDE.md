@@ -127,7 +127,7 @@ explain the choices to the owner in French.
   as a new wave loads it (0x312fd) : `loop.fighter_file`, 68030 `fighter_file`, `P_SHIPS` (fighters and big ships of all the mission's sectors : `make_fly.mission_files`).
 - **Missions** (sectors, waves, the pilots' ships, their classes and AI records) : `mission.py` (`loop.MISSION` : on in the loop, after a death, when no
   enemy is near), `test_mission.py [N [SEED [FUNCTION]]]` (entering each sector, next wave, end of a wave, journeys in the original's flight ; `DEBUG=name` :
-  all the gaps) ; `src/mission.i` (`ms_data` : `make_fly.mission_data`, `P_MISSION`), `ONLY=mission scripts/loop68_test.sh`. A far pointer that the
+  all the gaps ; the scene of an event, 0x52fc3, taken out of the original as in the model : `SCENES=1` plays it) ; `src/mission.i` (`ms_data` : `make_fly.mission_data`, `P_MISSION`), `ONLY=mission scripts/loop68_test.sh`. A far pointer that the
   original allocates : a fake one (`mission.fake`), compared as "zero or not" (`mission.unfake`). Left out : the scripts.
 - **Areas of asteroids and mines** : `fields.py` (0x43a8b every 16 steps, 0x439ae from the scenery each image), `test_mission.py N SEED field` ;
   `src/fields.i`, `ONLY=areas scripts/loop68_test.sh` ; `FIELD=1 scripts/render_test.sh` : the original flown into mission 1's area ; `-DIN_AREA=1`

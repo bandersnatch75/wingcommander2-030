@@ -56,6 +56,9 @@ def shuffle(m, rnd):
 def check(o, rep, name, off, args, model, d):
     m = f.Mem(bytearray(d), t.TABLES)
     before = bytes(m.d)
+    if not getattr(o, "scene_out", False) and not os.environ.get("SCENES"):
+        t.take_out(o, 0x52FC3)          # (a sector's event "a script at once" : the scene played, which the model leaves out ; SO2's
+        o.scene_out = True              #  start state has one in sector 1 : the call never returned ; SCENES=1 : played)
     try:
         res, got = o.call(off, [x & 0xFFFF for x in args], before)
     except AssertionError as e:
@@ -251,8 +254,10 @@ def centres(o):
     m = f.Mem(o.b.dgroup(), t.TABLES)
     ks = [k for k in range(10) if m.b(mi.sector(k) + 0x2B) or m.b(mi.sector(k) + 0x2C)]
     now = m.w(mi.SECTOR)
-    return [tuple(c >> 8 for c in m.vec(mi.sector(k) + 0x1F)) for k in ks if k != now] + \
+    ps = [tuple(c >> 8 for c in m.vec(mi.sector(k) + 0x1F)) for k in ks if k != now] + \
         [tuple(c >> 8 for c in m.vec(mi.sector(now) + 0x1F))]
+    return [p for i, p in enumerate(ps) if i == 0 or p != ps[i - 1]]     # (two sectors at one place : SO1's lock mission ; the
+                                                                          #  second visit enters nothing)
 
 
 def main():
@@ -263,13 +268,23 @@ def main():
     o = t.start()
     if FUNCTION in ("", "field"):
         o = t.start()
-        if t.test_flight.OTHER:                             # (SO1 : the first sector of its mission 1 with an area)
-            m = f.Mem(o.b.dgroup(), t.TABLES)
-            for k in [k for k in range(10) if m.b(mi.sector(k) + 0x2B) or m.b(mi.sector(k) + 0x2C)]:
-                states = field_journey(o, rep, k, "mission 1")
-                o = t.start()
+        if t.test_flight.OTHER:                             # (SO1 : the first sector of its mission 1 with an area ; SO2's mission 1
+            states = []                                     #  has none : then mission 011's, a later one of the campaign)
+            args = os.environ.get("WC_ARGS")
+            for name, label in (("", "mission 1"), ("m011", "mission 011")):
+                if name:
+                    start_state.use(name)
+                    o = Original(start_state.run())
+                m = f.Mem(o.b.dgroup(), t.TABLES)
+                for k in [k for k in range(10) if m.b(mi.sector(k) + 0x2B) or m.b(mi.sector(k) + 0x2C)]:
+                    states = field_journey(o, rep, k, label)
+                    o = Original(start_state.run()) if name else t.start()
+                    if states:
+                        break
                 if states:
                     break
+            start_state.use("start")
+            os.environ.pop("WC_ARGS", None) if args is None else os.environ.__setitem__("WC_ARGS", args)
         else:
             states = field_journey(o, rep, 2, "mission 1")
         o = t.start()

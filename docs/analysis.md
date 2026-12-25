@@ -956,10 +956,12 @@ scripts/loop68_test.sh` (0 gap).
     before anything, and the screen may fail (`vidcom.screen_fails` 0x9bce ; 68030 `vc_screen_fails`).
   - *The tests on SO2.EXE* : test_weapons, test_ai, test_eject, test_lock (state "lock" : SO2's `Origin s3 m1`, PCSHIP.V41),
     test_views, test_instruments : 0 gap. test_ai needed made-up states closer to SO2's missions (only 4 sectors : `real_sector` ; a carrier's
-    fighters with an INTELSHP file ; the gameflow words on the stack trashed by deep calls : 441E = -1). Left : test_mission "enter
-    (start) (original)" : the call loops in SO2's far heap walk (0x17f1b-0x1817c, blocks of 8 bytes up to E448 + E44C, a far
-    pointer normalised by 0x18cb:20 each turn ; WC2's 0x0817c) : the made-up state's heap words, to be confirmed (it was thought to be
-    a mission script) ; the journeys in mission 1's places, as SO1's. test_jumps on SO2 : 0 gap (2026-12-25), once three things were
+    fighters with an INTELSHP file ; the gameflow words on the stack trashed by deep calls : 441E = -1). test_mission on SO2 : 0 gap (2026-12-25 ; WC2, SO1 too), once :
+    sector 1 of SO2's start state holds an event "a script at once" (kind 1, b = 4) : the original played its scene (0x52fc3, the
+    model leaves it out) and the call never came back (a far heap walk, then the scene's drawing, waiting : not a loop of the
+    heap's) : test_mission's original now has 0x52fc3 taken out, as test_jumps (`SCENES=1` : played) ; SO2's mission 1 has no area of
+    asteroids or mines : the areas' journey takes mission 011's (`start_state.use("m011")` ; 16 of SO2's 20 missions have some) ;
+    SO1's lock mission has two sectors at one place : the journey's points without a repeat. test_jumps on SO2 : 0 gap (2026-12-25), once three things were
     found : (1) the bench entered a function of an overlay in the buffer directly, so the manager did not know it was on the stack and
     a callee's overlay took its place (the return into other code : an iret to 0000:0000, int 0 in a loop until `o.count`, minutes a
     case : the "hang") : test_flight.call now always goes through the overlay's entry (`DIRECT=1` : the old way) ; (2) 0x39b67's
