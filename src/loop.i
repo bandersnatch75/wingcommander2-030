@@ -429,7 +429,7 @@ keys_step:
 	beq	cheat_kill
 .r:	rts
 .out:	cmp.b	#$43,d0			; F5, F6, F7, F8, F9 : the views from outside (views.i ; d1 : F8 and F9 once)
-	bhi	.f
+	bhi	.nv			; (above : keypad - and + ; they went to .f, 2026-12-26)
 .o1:	moveq	#0,d1
 	tst.w	d7
 	bne.s	.o2

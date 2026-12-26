@@ -715,3 +715,20 @@ hardware-tests.md and decisions.md), against WC2 :
   LOCK's fight (LOCKB, Hatari 16 MHz) : drawing 20.2 -> 18.5 ms an image. render_test.sh with BARE=1 : the same pixels.
 - **Not taken** : WC1's projection by the DSP (`DSP_GEOM`, -2 ms there) : WC2's DSP plays the OPL2 (and the samples) ; the trial
   `PERF_*` of VOLPF (not kept in WC1's release either).
+
+## 2026-12-26 : the joypad as Wing Commander 030's
+
+- Owner : the joypad's configuration like WC1's. WC2 had only directions, A (guns) and B (missile), read once a step.
+- Now (fly.s `fl_pad`, as WC1's inputs.i `ent_pad`) : the joypad's state as keys held in `loop_held` : directions = arrows, A = Space,
+  B = Return, C = Tab (afterburner), Option = N (the navigation map), Pause = P, keypad 0-9 = 0-9 (the VID-COM's menu), * = keypad -,
+  # = keypad + ; port 1's joystick : arrows, fire = Space. Sampled at each VBL while the flight reads (`cmd_poll` = `fl_pad_vbl`,
+  ikbd.i's cmd_vbl) and accumulated until the step : WC1's fix of a joypad "slow and jerky" on the machine (a direction missed at the
+  step's read). The pause (`fl_pause`) also ends on a new button of the joypad, after its Pause released, then waits for the joypad
+  released (WC1's pause_wait).
+- Found on the way : keypad + and - did nothing in flight, from the keyboard too (keys_step : codes above F4 went to `.out`, which ended
+  every code above F9 ; the model takes them : loop.py `keys`). `.out` now sends them on to `.nv`.
+- Check : `MAIN_SRC=fly.s scripts/variant.sh PADS -DNO_SOUND=1 -DPAD_SIM=1 [-DFIGHT=1] [-DPSIM_KEY=2|3] [-DPSIM_T=ticks]` : the joypad
+  simulated by clock50 ticks (600 Pause, 700 A, 800-899 C, PSIM_T a keypad key : bit 2 *, bit 3 #, 1100 Option) ; `$3e0` calls, tick,
+  buttons ; `$3e8` / `$3ea` steps with keypad + / - held ; `$3ec` the set point. FLY : * 14 steps : 200 -> 70, # : 200 -> 330 ; FIGHT :
+  the pause's box, the afterburner. Hatari has no joypad : to try on the machine.
+

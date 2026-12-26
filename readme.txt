@@ -148,6 +148,14 @@ Those of the PC version (see its manual): keyboard and mouse. The main ones:
                             testing)
   Esc (in flight)           back to the pilots' room, mission given up
 
+Joypad on port A (Falcon), in flight: directions = arrows, A = guns,
+B = missile, C = afterburner, Option = navigation map, Pause = pause (a
+button goes on), keypad 0-9 = the VID-COM's digits, * / # = slower / faster.
+
+Joystick (Atari, the port next to the mouse): directions = arrows, fire =
+guns. The PC game had an analog stick; an Atari stick is on or off, so it
+steers like the arrows held down.
+
 
 ------------------------------------------------------------------------------
 5. FEATURES OF THE PORT

@@ -220,6 +220,7 @@ main:
 	beq.s	.rate
 	move.w	#CLOCK_RATE*(100-RATE_SLACK)/100,clock_rate
 .rate:
+	move.l	#fl_pad_vbl,cmd_poll	; (the joypad sampled at each VBL while the flight reads it : read_keys)
 	bsr	flight_factors_ready
 	move.l	pp_tab+P_TRIG,scl_trig
 	move.l	pp_tab+P_PAL16,scl_palette
@@ -799,26 +800,7 @@ read_keys:
 	move.b	(a0,d0.w),d0
 	or.b	d0,(a1,d1.w)
 	bra.s	.p
-.j:	bsr	ikbd_check
-	bsr	joy_all			; stick : the arrows (up : the nose goes down, as the original's keyboard)
-	lsr.b	#1,d0
-	bcc.s	.j1
-	st	$48(a1)
-.j1:	lsr.b	#1,d0
-	bcc.s	.j2
-	st	$50(a1)
-.j2:	lsr.b	#1,d0
-	bcc.s	.j3
-	st	$4b(a1)
-.j3:	lsr.b	#1,d0
-	bcc.s	.j4
-	st	$4d(a1)
-.j4:	btst	#JOY_FIRE-4,d0		; button : the guns ; B of the joypad : missile
-	beq.s	.j5
-	st	$39(a1)
-.j5:	btst	#PAD_B,pad_buttons
-	beq.s	.j6
-	st	$1c(a1)
+.j:	bsr	fl_pad			; joystick and joypad : keys held (Wing Commander 030's : inputs.i ent_pad)
 .j6:	moveq	#0,d0
 	tst.b	$2a(a0)
 	beq.s	.s1
@@ -837,6 +819,153 @@ read_keys:
 	or.b	$38(a0),d0
 	move.b	d0,loop_alt
 	rts
+; Port A's joypad and port 1's joystick -> keys held in loop_held (a1, PC codes ; those of the main block are the
+; ST's), as Wing Commander 030 (inputs.i ent_pad) : directions = arrows (up : the nose goes down), A = Space (guns),
+; B = Return (missile), C = Tab (afterburner), Option = N (the navigation map), Pause = P, keypad 0-9 = 0-9 (the
+; VID-COM's menu), * = keypad - (slower), # = keypad + (faster) ; the joystick : arrows, fire = Space. What the VBLs
+; saw since the previous step added (fl_pad_vbl) : a direction or a button missed at the step's read is not lost.
+; Keeps a1.
+fl_pad:
+	movem.l	d0-d2/a0/a2,-(sp)
+	bsr	ikbd_check		; (joy1 asked again after an overrun)
+	bsr	read_pad
+	bsr	fl_joy
+	move.w	sr,-(sp)
+	or.w	#$0700,sr
+	move.b	fp_pad,d0
+	or.b	d0,pad
+	move.b	fp_buttons,d0
+	or.b	d0,pad_buttons
+	move.w	fp_keys,d0
+	or.w	d0,pad_keys
+	clr.b	fp_pad
+	clr.b	fp_buttons
+	clr.w	fp_keys
+	move.w	#CMD_LIFE,cmd_life	; (the VBLs go on sampling while the flight reads)
+	move.w	(sp)+,sr
+	lea	.map(pc),a2
+	moveq	#0,d2			; (index .w)
+	move.b	pad,d0			; directions
+	moveq	#4-1,d1
+.d:	move.b	(a2)+,d2
+	lsr.b	#1,d0
+	bcc.s	.d1
+	st	(a1,d2.w)
+.d1:	dbra	d1,.d
+	move.b	pad_buttons,d0		; A, B, C, Option, Pause
+	moveq	#5-1,d1
+.b:	move.b	(a2)+,d2
+	lsr.b	#1,d0
+	bcc.s	.b1
+	st	(a1,d2.w)
+.b1:	dbra	d1,.b
+	move.w	pad_keys,d0		; keypad : 0-9, *, #
+	moveq	#12-1,d1
+.k:	move.b	(a2)+,d2
+	lsr.w	#1,d0
+	bcc.s	.k1
+	st	(a1,d2.w)
+.k1:	dbra	d1,.k
+	ifd	PAD_SIM			; (memtrace : steps with # held, the set speed)
+	tst.b	$4e(a1)
+	beq.s	.ps
+	addq.w	#1,$3e8.w
+.ps:	tst.b	$4a(a1)
+	beq.s	.ps2
+	addq.w	#1,$3ea.w
+.ps2:	tst.w	pad_keys
+	beq.s	.ps3
+	addq.w	#1,$3f0.w
+.ps3:	move.l	O_SETPOINT(a5),$3ec.w
+	endc
+	movem.l	(sp)+,d0-d2/a0/a2
+	rts
+.map:	dc.b	$48,$50,$4b,$4d		; up, down, left, right
+	dc.b	$39,$1c,$0f,$31,$19	; A Space, B Return, C Tab, Option N, Pause P
+	dc.b	$0b,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$4a,$4e	; 0-9, * keypad -, # keypad +
+	even
+
+; cmd_poll (ikbd.i cmd_vbl, at each VBL while the flight reads) : the joypad and the joystick accumulated until the
+; next step (fl_pad). -> d0.b = 0 (nothing for cmd_accum).
+fl_pad_vbl:
+	bsr	read_pad
+	bsr	fl_joy
+	move.b	pad,d0
+	or.b	d0,fp_pad
+	move.b	pad_buttons,d0
+	or.b	d0,fp_buttons
+	move.w	pad_keys,d0
+	or.w	d0,fp_keys
+	moveq	#0,d0
+	rts
+
+; The joystick of port 1 (joy1 : IKBD packets) added to the joypad's state : directions to pad, fire to A. Modifies d0.
+fl_joy:
+	ifd	PAD_SIM
+	ifnd	PSIM_T
+PSIM_T	equ	950
+	endc
+	ifnd	PSIM_KEY
+PSIM_KEY	equ	3
+	endc
+	endc
+	ifd	PAD_SIM			; (test PADS : the joypad simulated by clock50 ticks : 600-609 Pause, 700-709 A, 800-899 C,
+	movem.l	d0-d1,-(sp)		;  950-999 #, 1100-1109 Option)
+	bsr	clock50
+	moveq	#0,d1
+	cmp.l	#600,d0
+	blo.s	.s
+	moveq	#1<<PAD_PAUSE,d1
+	cmp.l	#610,d0
+	blo.s	.s
+	moveq	#0,d1
+	cmp.l	#700,d0
+	blo.s	.s
+	moveq	#1<<PAD_A,d1
+	cmp.l	#710,d0
+	blo.s	.s
+	moveq	#0,d1
+	cmp.l	#800,d0
+	blo.s	.s
+	moveq	#1<<PAD_C,d1
+	cmp.l	#900,d0
+	blo.s	.s
+	moveq	#0,d1
+	cmp.l	#PSIM_T,d0
+	blo.s	.s
+	cmp.l	#PSIM_T+50,d0
+	bhs.s	.o
+	bset	#PSIM_KEY,pad_keys		; (# : bit 11 of the word pad_keys, its high byte's bit 3)
+	bra.s	.s
+.o:	cmp.l	#1100,d0
+	blo.s	.s
+	cmp.l	#1110,d0
+	bhs.s	.s
+	moveq	#1<<PAD_OPTION,d1
+.s:	or.b	d1,pad_buttons
+	addq.w	#1,$3e0.w		; (memtrace : calls, the last tick, the buttons)
+	move.l	d0,$3e2.w
+	move.b	pad_buttons,$3e6.w
+	movem.l	(sp)+,d0-d1
+	endc
+	move.b	joy1,d0
+	bpl.s	.d
+	bset	#PAD_A,pad_buttons
+.d:	and.b	#$0f,d0
+	or.b	d0,pad
+	rts
+
+; d0 = 0 (Z) if nothing of the joypad nor the joystick is pressed (directions, buttons, keypad).
+fl_pad_any:
+	bsr	ikbd_check
+	bsr	read_pad
+	bsr	fl_joy
+	moveq	#0,d0
+	move.b	pad,d0
+	or.b	pad_buttons,d0
+	or.w	pad_keys,d0
+	rts
+
 pad_keys_pc:
 	dc.b	$66,$37, $67,$47, $68,$48, $69,$49, $6a,$4b, $6b,$4c, $6c,$4d, $6d,$4f, $6e,$50, $6f,$51, $70,$52, $71,$53, 0
 	even
@@ -1071,10 +1200,17 @@ fl_pause:
 .che:	move.l	screen_front,a0
 	bsr	fl_show
 	bsr	vsync
-.wait:	bsr	kb_flush		; until a key or a click (0x7cfa)
+.wait:	bsr	kb_flush		; until a key or a click (0x7cfa), or a button of the joypad (after its Pause released : WC1's)
 	move.b	mouse_buttons,d6
+	moveq	#0,d5			; (the joypad seen at rest)
 .w:	bsr	vsync
-	bsr	kb_take
+	bsr	fl_pad_any
+	beq.s	.w0
+	tst.w	d5
+	bne.s	.go
+	bra.s	.w1
+.w0:	moveq	#1,d5
+.w1:	bsr	kb_take
 	tst.w	d0
 	bmi.s	.m
 	btst	#7,d0
@@ -1094,7 +1230,16 @@ fl_pause:
 	move.l	screen_front,a0
 	bsr	fl_show
 	bsr	vsync
-.e:	bsr	kb_flush
+.e:	bsr	vsync			; (the joypad released : its Pause, held, would pause again)
+	bsr	fl_pad_any
+	bne.s	.e
+	move.w	sr,-(sp)
+	or.w	#$0700,sr
+	clr.b	fp_pad			; (nothing of the pause for the next step)
+	clr.b	fp_buttons
+	clr.w	fp_keys
+	move.w	(sp)+,sr
+	bsr	kb_flush
 	sf	loop_pause
 	bsr	clock50			; (no steps owed for the pause)
 	move.l	d0,clock_last
@@ -1779,6 +1924,9 @@ ps_buf:		ds.b	PX*320*(PS_Y1-PS_Y0+1)
 clock_rest:	ds.w	1
 clock_rate:	ds.w	1		; clock_rest's credit a tick (CLOCK_RATE, less on a bare Falcon)
 fd_steps:	ds.w	1		; (FLASH_DEMO)
+fp_keys:	ds.w	1		; the joypad's keypad seen by the VBLs since the last step (fl_pad_vbl)
+fp_pad:		ds.b	1		; its directions
+fp_buttons:	ds.b	1		; its buttons
 fl_bare:	ds.w	1		; 1 : a bare Falcon (instruments, flash, pace : Wing Commander 030's choices)
 	ifd	SCENE_TEST
 scene_steps:	ds.w	1
