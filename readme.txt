@@ -1,6 +1,6 @@
 ==============================================================================
        Wing Commander II 030 - Atari Falcon030 and TT030 port
-                       version 0.5 (test version)
+                       version 0.5.1 (test version)
 ==============================================================================
 
 Wing Commander II 030 is an unofficial, non-commercial port of Wing Commander
@@ -11,6 +11,12 @@ version), and the Atari converts it once, at the first start.
 
 This is a test version, developed and tested under the Hatari emulator.
 Thank you for trying it and for reporting what you see (section 6).
+
+New in 0.5.1: the joypad in flight as in Wing Commander I 030: C =
+afterburner, Option = navigation map, Pause = pause, keypad 0-9 = the
+VID-COM's digits, * / # = slower / faster, read at every frame (section 4);
+the keypad's + and - work in flight (they did nothing).
+Players of 0.5: copy FLIGHT.PRG over the old one (or all the programs).
 
 New in 0.5: the freezes and crashes in the cinematics and briefings after
 the third or fourth mission are fixed (the scenes' programs ran out of
