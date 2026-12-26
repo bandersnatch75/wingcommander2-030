@@ -20,6 +20,8 @@ PRE_VIDEO	equ	1
 	endc
 WIN_X0		equ	0			; (the TT : the PC's whole width copied by tt_show)
 WIN_W		equ	320
+STACK_SIZE	equ	65536		; (the scenes' VM and engine call each other, a dozen levels deep, ~300 bytes each : 4 KB
+				;  overflowed into cpu_type in the introduction played whole, 2026-12-26)
 	include	"falcon.i"
 	include	"ikbd.i"
 	include	"scene.i"
