@@ -1,6 +1,6 @@
 ==============================================================================
        Wing Commander II 030 - Atari Falcon030 and TT030 port
-                       version 0.4 (test version)
+                       version 0.5 (test version)
 ==============================================================================
 
 Wing Commander II 030 is an unofficial, non-commercial port of Wing Commander
@@ -11,6 +11,15 @@ version), and the Atari converts it once, at the first start.
 
 This is a test version, developed and tested under the Hatari emulator.
 Thank you for trying it and for reporting what you see (section 6).
+
+New in 0.5: the freezes and crashes in the cinematics and briefings after
+the third or fourth mission are fixed (the scenes' programs ran out of
+stack). On a standard Falcon (16 MHz, no fast RAM), the flight is lighter,
+like in Wing Commander I 030: the game runs about 15% slower, a hit flashes
+a red frame around the cockpit's windows instead of the whole window, and
+the gauges are drawn only when they change. An accelerated Falcon, a CT60
+or a TT play as before.
+Players of 0.4: copy the new programs over the old ones (DATA is kept).
 
 New in 0.4: Special Operations 1 and 2, the two add-on campaigns (SO1.PRG
 and SO2.PRG), with their new ships, weapons and missions; two cheats in
@@ -145,7 +154,8 @@ Those of the PC version (see its manual): keyboard and mouse. The main ones:
 ------------------------------------------------------------------------------
 
   - The logic of the original reimplemented on the 68030 and checked
-    against it, at its own pace: 15 steps per second.
+    against it, at its own pace: 15 steps per second (about 13 on a
+    standard Falcon, to keep the flight smooth).
   - 16-bit true colour on the Falcon, 256 colours on the TT.
   - RGB / TV and VGA monitors detected at startup; clean return to the
     desktop.
