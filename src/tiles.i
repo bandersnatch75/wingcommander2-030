@@ -23,7 +23,8 @@ SL_DOTS_MAX	equ	12
 SL_TILES	equ	SL_DOTS+2+8*SL_DOTS_MAX	; TL_ROWS longs
 SL_LINE		equ	SL_TILES+4*TL_ROWS	; last line + 1 of the message line drawn (0 : none ; radio_draw.i)
 SL_HAND		equ	SL_LINE+2		; the pilot's hand drawn : its picture + 1 (0 : to draw ; instr_draw.i draw_hand)
-SL_SIZE		equ	SL_HAND+2
+SL_GAUGES	equ	SL_HAND+2		; 8 words : the gauges drawn on it, their value | $8000 (0 : to draw ; a bare Falcon only, instr_draw.i)
+SL_SIZE		equ	SL_GAUGES+16
 
 ; Lines of the windows : colour of the empty space (red, green, blue, 6 bits : its own colour, that the hits, the explosions change).
 sky:	tst.w	$b8(a5)			; (a jump's flash : the windows in the colour of 8A83, white, for this image ; 0x7139 clears B8)
@@ -54,7 +55,21 @@ sky:	tst.w	$b8(a5)			; (a jump's flash : the windows in the colour of 8A83, whit
 	move.w	d1,d3
 	else
 .cl:	lea	G_FLASH(a5),a1
-	move.w	(a1)+,d0
+	clr.w	fl_paint
+	tst.w	fl_bare			; (a bare Falcon, the red flash of a hit, 0x30 down by 4 a step : Wing Commander 030's
+	beq.s	.norm			;  FLASH_SHORT and FLASH_PAINT=2 : the windows keep their colour, a red frame of
+	tst.w	2(a1)			;  FL_FRAME pixels painted along their edges while the red is 24h or more, fl_frame)
+	bne.s	.norm
+	cmp.w	#8,4(a1)
+	bne.s	.norm
+	move.w	(a1),d0
+	beq.s	.norm
+	cmp.w	#$24,d0
+	blo.s	.base
+	move.w	#(($30>>1)<<11)|(8>>1),fl_paint
+.base:	moveq	#8>>1,d0		; (red 0, green 0, blue 8 : the empty space's own colour)
+	bra.s	.w
+.norm:	move.w	(a1)+,d0
 	lsr.w	#1,d0
 	lsl.w	#6,d0
 	or.w	(a1)+,d0
@@ -220,6 +235,96 @@ tl_to:	dc.l	$80000000,$c0000000,$e0000000,$f0000000,$f8000000,$fc000000,$fe00000
 
 ; Box d0-d3.w just drawn. One pixel more on each side : the driver goes there sometimes, and from an edge of the screen to
 ; the other one (x = -1 is the end of the line before). Destroys d0-d4, a0, a1.
+	ifne	PX-1
+; The red frame of a hit on a bare Falcon (sky : fl_paint, its colour) : along the windows' runs (VW_WINDOWS), their FL_FRAME first and last
+; lines (VW_TOP to VW_LINES - 1) whole, on the others the FL_FRAME first and last pixels of each piece of a line ; its tiles marked as drawn
+; (tl_drawn : the next image's sky_tiles clears them). After tl_drawn is cleared, before the objects. a4 = the view.
+FL_FRAME	equ	6
+fl_frame:
+	move.w	fl_paint,d6
+	beq	.f
+	movem.l	d2-d7/a2-a3,-(sp)
+	move.w	VW_TOP(a4),d4
+	add.w	#FL_FRAME,d4		; d4 : lines above : whole
+	move.w	VW_LINES(a4),d5
+	sub.w	#FL_FRAME,d5		; d5 : lines from it : whole
+	move.l	pp_base,a2
+	add.l	VW_WINDOWS(a4),a2
+	moveq	#0,d7			; d7.l : the position (pixels)
+.run:	moveq	#0,d0
+	move.w	(a2)+,d0
+	moveq	#0,d1
+	move.w	(a2)+,d1
+	beq.s	.end
+	add.l	d0,d7
+.piece:	move.l	d7,d2			; a piece of the run on one line : y d2, x d3 to d0
+	divu.w	#320,d2
+	move.l	d2,d3
+	swap	d3			; x
+	move.w	#320,d0
+	sub.w	d3,d0			; pixels to the line's end
+	ext.l	d0
+	cmp.l	d1,d0
+	bls.s	.p1
+	move.l	d1,d0
+.p1:	add.l	d0,d7
+	sub.l	d0,d1
+	add.w	d3,d0
+	subq.w	#1,d0			; x1
+	cmp.w	d4,d2
+	blt.s	.whole
+	cmp.w	d5,d2
+	bge.s	.whole
+	move.w	d3,-(sp)		; the first FL_FRAME, the last FL_FRAME
+	move.w	d0,-(sp)
+	sub.w	d3,d0
+	sub.w	#2*FL_FRAME-1,d0	; (the piece's length - 2 FL_FRAME)
+	bmi.s	.small			; (short : all of it)
+	move.w	d3,d0
+	add.w	#FL_FRAME-1,d0
+	bsr.s	.span
+	move.w	(sp),d0
+	move.w	d0,d3
+	sub.w	#FL_FRAME-1,d3
+	bsr.s	.span
+	addq.l	#4,sp
+	bra.s	.next
+.small:	move.w	(sp)+,d0
+	move.w	(sp)+,d3
+.whole:	bsr.s	.span
+.next:	tst.l	d1
+	bne.s	.piece
+	bra.s	.run
+.end:	movem.l	(sp)+,d2-d7/a2-a3
+.f:	rts
+; d2.w = y, d3.w = x0, d0.w = x1 : painted d6, its tiles marked. Keeps d1-d7, a2.
+.span:	movem.l	d1-d3,-(sp)
+	move.w	d2,d1
+	mulu.w	#320,d1
+	add.w	d3,d1
+	move.l	target,a0
+	lea	(a0,d1.l*2),a0
+	move.w	d0,d1
+	sub.w	d3,d1
+.px:	move.w	d6,(a0)+
+	dbra	d1,.px
+	lsr.w	#4,d3			; tiles x0 / 16 to x1 / 16 : bits 31 - x / 16
+	moveq	#-1,d1
+	lsr.l	d3,d1
+	move.w	d0,d3
+	lsr.w	#4,d3
+	addq.w	#1,d3
+	moveq	#-1,d0
+	lsr.l	d3,d0
+	not.l	d0
+	and.l	d0,d1
+	lsr.w	#3,d2
+	lea	tl_drawn,a0
+	or.l	d1,(a0,d2.w*4)
+	movem.l	(sp)+,d1-d3
+	rts
+	endc
+
 tl_mark:
 	subq.w	#1,d0
 	subq.w	#1,d1
@@ -354,6 +459,7 @@ TL_I	set	TL_I+LINE
 	section	bss
 	even
 slot:		ds.l	1		; record of the screen being drawn
+fl_paint:	ds.w	1		; the red frame's colour (RGB565), 0 : none (sky, fl_frame)
 tl_drawn:	ds.l	TL_ROWS		; tiles drawn in this image
 tl_fixed:	ds.l	TL_ROWS		; tiles where cockpit_tiles has written
 	section	text

@@ -680,3 +680,38 @@ hardware-tests.md and decisions.md), against WC2 :
   now cuts it to the screen (render_test.sh : 0 pixel different). The new timing only changed the seed.
 - Known limits of the BETA : the effects' steal is the AdLib driver's (oldest), not the quietest ; a voice may drop for a tick when the
   tick's bytes are full ; the real DSP is about twice as slow as Hatari's (13 voices ~94 % : docs/hardware-tests.md S5-S7 first).
+
+## 2026-12-26 : the testers' crashes after missions 3 and 4 : CAMP's stack (a tester of 0.1, 0.3, 0.4 : frozen screens, colours, crashes in the storyline or the briefing)
+
+- **Reproduced** : `tools-py/wc/scripts/campaign_long.txt` (a new game, then the menus only : every scene played whole ; the
+  earlier campaign tests skipped them all with Esc) : CAMP stopped by a Line F exception in its first scenes, `cpusha` run on a
+  68030 : `cpu_type` (falcon.i) read 40 or more.
+- **Cause** : play.s (CAMP, SCENE, FSCENE) had falcon.i's default stack, 4 KB, and `cpu_type`, `exit_code`, `old_vbl70`,
+  `old_crossbar` sit just below it. The scenes' VM and engine call each other as the original's do (op -> engine -> VM again,
+  a dozen levels), ~300 bytes a level here against a few words on the PC : 4 to 6 KB in the introduction, more with the
+  interrupts of the moment (sound, VBL, a real TOS's traps). What was overwritten decided the symptom : nothing, a wrong
+  exit, a jump to $70's old value, a 68040 instruction.
+- **Fix** : `STACK_SIZE` 64 KB in play.s (the flight already 32 KB). Measured by breakpoints on a7 over the introduction and the
+  missions of campaign_long : under 6 KB. Not a crash of the flight (FLIGHT.PRG) : nothing to change there.
+- **The transition after a mission** ("still a bit abrupt") : the original fades nothing when the flight ends (0x40220's callers :
+  the jump, the death, the opening, a scene's op, a scene in the flight) ; the next scene's own transition. Left as is.
+
+## 2026-12-26 : a bare Falcon : Wing Commander 030's choices (owner : "regarde et implemente toutes les optimisations et sacrifices ... pour WC1 ... pour la version standard uniquement")
+
+- **Which machine** : `fl_bare` (fly.s) = not a TT and not `machine_full` (falcon.i, Wing Commander 030's : a 68040 / 68060, or 28 MHz
+  and more with fast memory ; `measure_mhz` moved from hardware.i). An accelerated Falcon (the tester's DFB1X), the CT60, the TT : as
+  before. `-DBARE=1 / 0` forces it (tests) ; RENDT builds with 0.
+- **The pace** (WC1's `RATE_SLACK=15`, the owner's choice there) : the flight's steps 15 % fewer a second (`clock_rate` 51 instead
+  of 60 per tick, `CLOCK_STEP` 200 a step) : more images for each step, fewer steps caught up without one. The flight's loop only.
+- **The red flash of a hit** (WC1's `FLASH_SHORT` + `FLASH_PAINT=2`) : the original adds 30h of red to the empty space and takes 4
+  away each step : twelve colours, each the windows refilled on both screens. Now (green 0, blue 8 : that flash only ; the big
+  explosions' sequences unchanged) the windows keep their colour and a red frame of 6 pixels is painted along them while the red
+  is 24h or more (`fl_frame`, tiles.i : the first and last 6 lines whole, the first and last 6 pixels of each piece of a line of
+  the windows' runs ; its tiles marked drawn : the next image's sky clears them). Seen in Hatari (`-DFLASH_DEMO=n` : the flash
+  every n steps) : the frame follows the cockpit's windows, gone on both screens after.
+- **The instruments** (WC1's `INSTR_HALF` / `RIGHT_EVERY`) : with two screens drawn in turn, a gauge or radar left for an image
+  shows an older value than the screen before it (the needles go back). Kept instead : a gauge is drawn on a screen only when its
+  value changed since that screen showed it (`SL_GAUGES`), the radar and the screens as before (the screens already by versions).
+  LOCK's fight (LOCKB, Hatari 16 MHz) : drawing 20.2 -> 18.5 ms an image. render_test.sh with BARE=1 : the same pixels.
+- **Not taken** : WC1's projection by the DSP (`DSP_GEOM`, -2 ms there) : WC2's DSP plays the OPL2 (and the samples) ; the trial
+  `PERF_*` of VOLPF (not kept in WC1's release either).

@@ -101,6 +101,16 @@ FLIGHT_SOUNDS	equ	1
 
 DEAD_STEPS	equ	45
 MAX_STEPS	equ	4		; steps caught up at most per image
+	ifd	RENDT			; (the pixels against the original's : every image drawn as the original, scripts/render_test.sh)
+	ifnd	BARE
+BARE		equ	0
+	endc
+	endc
+CLOCK_STEP	equ	200		; clock_rest's units a step : 15 steps a second (CLOCK_RATE a tick of 50 Hz)
+CLOCK_RATE	equ	60
+	ifnd	RATE_SLACK
+RATE_SLACK	equ	15		; a bare Falcon : the flight 15 % slower (Wing Commander 030's -DRATE_SLACK=15, its owner's choice)
+	endc
 VW_LINES	equ	0		; (P_VIEWS, per view)
 VW_X		equ	2
 VW_Y		equ	4
@@ -194,6 +204,22 @@ main:
 	endc
 	cmp.w	#60,cpu_type
 	slo	flight_fast
+	clr.w	fl_bare			; a bare Falcon (Wing Commander 030's choices, docs/decisions.md 2026-12-26) : not a TT, not
+	ifd	BARE			;  accelerated (machine_full) ; -DBARE=1 / 0 : forced (tests)
+	move.w	#BARE,fl_bare
+	else
+	tst.w	machine_tt
+	bne.s	.full
+	bsr	machine_full
+	bne.s	.full
+	move.w	#1,fl_bare
+.full:
+	endc
+	move.w	#CLOCK_RATE,clock_rate
+	tst.w	fl_bare
+	beq.s	.rate
+	move.w	#CLOCK_RATE*(100-RATE_SLACK)/100,clock_rate
+.rate:
 	bsr	flight_factors_ready
 	move.l	pp_tab+P_TRIG,scl_trig
 	move.l	pp_tab+P_PAL16,scl_palette
@@ -317,13 +343,12 @@ main:
 	cmp.l	#20,d1
 	bls.s	.a
 	moveq	#20,d1
-.a:	add.w	d1,clock_rest
-	add.w	d1,clock_rest
+.a:	mulu.w	clock_rate,d1		; (a step : CLOCK_STEP ; 3 for 10 ticks, 15 % fewer on a bare Falcon)
 	add.w	d1,clock_rest
 	moveq	#0,d7
-.step:	cmp.w	#10,clock_rest
+.step:	cmp.w	#CLOCK_STEP,clock_rest
 	blt	.over
-	sub.w	#10,clock_rest
+	sub.w	#CLOCK_STEP,clock_rest
 	cmp.w	#MAX_STEPS,d7
 	bge.s	.step			; (too late : steps lost)
 	addq.w	#1,d7
@@ -363,6 +388,14 @@ main:
 	move.w	(sp)+,d7
 	bra	.step
 .alive:	bsr	read_keys
+	ifd	FLASH_DEMO		; (-DFLASH_DEMO=n : the red flash of a hit every n steps, as 0x2734's)
+	addq.w	#1,fd_steps
+	cmp.w	#FLASH_DEMO,fd_steps
+	blo.s	.nfd
+	clr.w	fd_steps
+	move.w	#$30,G_FLASH(a5)
+.nfd:
+	endc
 	ifd	EVENT_TEST		; (-DEVENT_TEST=n : a real event of a later mission, 1 n 0 (mission 7's : 1 72h 0), put in the
 	tst.w	event_put		;  first event of sector EVENT_SECTOR (default 1, the first navigation point) : the sector
 	bne.s	.nev			;  entered, its script 40 steps later, by mission.i's own paths ; with AUTO_DEMO : flown there)
@@ -825,16 +858,16 @@ pace15:
 	cmp.l	#20,d1
 	bls.s	.a
 	moveq	#20,d1
-.a:	mulu.w	#3,d1
+.a:	mulu.w	#CLOCK_RATE,d1
 	add.w	d1,clock_rest
-.v:	cmp.w	#10,clock_rest
+.v:	cmp.w	#CLOCK_STEP,clock_rest
 	bge.s	.ok
 	bsr	vsync
 	bra.s	.w
-.ok:	sub.w	#10,clock_rest
-	cmp.w	#10,clock_rest
+.ok:	sub.w	#CLOCK_STEP,clock_rest
+	cmp.w	#CLOCK_STEP,clock_rest
 	ble.s	.r
-	move.w	#10,clock_rest
+	move.w	#CLOCK_STEP,clock_rest
 .r:	rts
 
 ; The player's death (death.i) : an image of the view from outside, as the autopilot's ; a key pressed : de_abort.
@@ -1223,6 +1256,9 @@ draw_image:
 	moveq	#TL_ROWS-1,d0
 .t:	clr.l	(a0)+
 	dbra	d0,.t
+	ifne	PX-1
+	bsr	fl_frame		; (a bare Falcon : the red frame of a hit, tiles.i)
+	endc
 	bsr	draw_objects
 	bsr	sight_draw
 	bsr	rd_prepare		; (the message line : its tiles, before the cockpit's)
@@ -1741,6 +1777,9 @@ ps_ink:		ds.w	1
 ps_paper:	ds.w	1
 ps_buf:		ds.b	PX*320*(PS_Y1-PS_Y0+1)
 clock_rest:	ds.w	1
+clock_rate:	ds.w	1		; clock_rest's credit a tick (CLOCK_RATE, less on a bare Falcon)
+fd_steps:	ds.w	1		; (FLASH_DEMO)
+fl_bare:	ds.w	1		; 1 : a bare Falcon (instruments, flash, pace : Wing Commander 030's choices)
 	ifd	SCENE_TEST
 scene_steps:	ds.w	1
 	endc

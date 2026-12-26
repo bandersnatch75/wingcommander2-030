@@ -286,27 +286,7 @@ ss_no_dsp:
 	dc.b	"PRESS 1, 2 OR 3",0
 	even
 
-; The speed of a 68030, measured (Wing Commander 030's falcon.i : 0.1 s, a loop in the instruction cache against the 200 Hz clock ;
-; Hatari : ~195 per MHz at 16 and 32 MHz ; the Falcon's registers do not know an accelerator) -> d0.l = MHz. Interrupts on. Keeps
-; the other registers.
-measure_mhz:
-	movem.l	d1-d2,-(sp)
-	move.l	$4ba.w,d1
-.a:	cmp.l	$4ba.w,d1
-	beq.s	.a
-	move.l	$4ba.w,d1
-	add.l	#20,d1
-	moveq	#0,d0
-.l:	move.w	#255,d2
-.i:	dbra	d2,.i
-	addq.l	#1,d0
-	cmp.l	$4ba.w,d1
-	bhi.s	.l
-	add.l	#97,d0			; (rounded)
-	divu.w	#195,d0
-	and.l	#$ffff,d0
-	movem.l	(sp)+,d1-d2
-	rts
+; (measure_mhz : falcon.i)
 
 ; Cookie d1 -> d0 (N = 1: missing). Modifies a0.
 mt_cookie:

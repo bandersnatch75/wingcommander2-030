@@ -650,7 +650,20 @@ draw_gauges:
 	beq.s	.f
 	muls.w	10(a0),d0
 	divs.w	#100,d0
-	movem.w	(a0),d1-d5		; kind, x, y, x1, y1
+	tst.w	fl_bare			; (a bare Falcon : drawn only when it changed on this screen, not under the windows' lines :
+	beq.s	.draw			;  the cockpit's tiles put back there)
+	move.l	view,a1
+	move.w	4(a0),d1			; (its top line)
+	cmp.w	VW_LINES(a1),d1
+	blt.s	.draw
+	move.l	slot,a1
+	lea	SL_GAUGES(a1,d7.w*2),a1
+	move.w	d0,d1
+	or.w	#$8000,d1		; (0 : never drawn on it)
+	cmp.w	(a1),d1
+	beq	.f
+	move.w	d1,(a1)
+.draw:	movem.w	(a0),d1-d5		; kind, x, y, x1, y1
 	move.w	12(a0),d6		; pictures before, after the limit
 	move.w	14(a0),d7
 	btst	#0,d1
