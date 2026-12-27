@@ -39,6 +39,16 @@ from test_scale import image_preparee
 
 ROOT = Path(__file__).resolve().parents[1]
 G = ROOT / "orig/gog/GAMEDAT"
+
+
+def whole_blocks(name):
+    """A big ship's file as one set : the first image of its first 17 blocks (type 14 : loop.i's views + 7Ch, 0 to 16) ; 37 when its
+    block 17 holds images (types 13 and 12 take the fighters' views, 0 to 36 : mission 020's Concordia, a Broadsword ; 2026-12-27, a
+    tester saw only the Broadsword's flames from behind, and no Concordia at the return). src/install.i in_set : the same."""
+    bl = blocks((G / name).read_bytes())
+    return 37 if len(bl) >= 37 and len(bl[17][3]) > 0 else 17
+
+
 OUTPUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/data")
 # The data's head (the flight reads them from a file : fly.s pp_init) : "WC2F", a version, flags (bit 0 : the weapons screen's outline,
 # bit 1 : the target's shield arcs, bit 2 : the state at the top of the original's loop, 0x7343 : mstate.py's "xSSM", no image before
@@ -54,7 +64,7 @@ VARIABLE_SETS = (1, 4, 5)                                   # (FIXED_SETS : thos
 COCKPIT_SIZE = 20
 HEAD = 8 + 4 * len(PIECES)
 FIXED_SETS = ("scenery", "gauges", "cross", "flame", "outline", "arcs", "static", "hand")   # (hand : PILOTANM.VGA block 3, hand.py)
-VERSION = 3
+VERSION = 4
 PROGRAMS = {"start": "fly", "fight": "flyf", "lock": "flyl", "jump": "flyj"}
 TL_ROWS = 25                                                # rows of 8 lines of the tiles (src/tiles.i) : the wing's view, 200 lines
 # Images that the original only has in memory when it finds EMS (GOG's DOSBox : it does) : great explosions, wrecks ; the pieces
@@ -422,7 +432,7 @@ def main():
         if (name, which) not in known:
             bl = blocks((G / name).read_bytes())
             if which is None:
-                pairs = [(x[3], collection(x[3])[0]) for x in bl[:17]]
+                pairs = [(x[3], collection(x[3])[0]) for x in bl[:whole_blocks(name)]]
             else:
                 pairs = [(bl[which][3], o) for o in collection(bl[which][3])]
             at = [piece(None, image_preparee(b, o)) for b, o in pairs]

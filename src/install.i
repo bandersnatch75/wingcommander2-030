@@ -1592,7 +1592,7 @@ in_le:
 	move.b	(a0),d2
 	rts
 
-; a0 = a file of GAMEDAT ("GAMEDAT\NAME"), d0.w = its block (-1 : the file, the first image of its first 17 blocks) -> d0.w = the set's
+; a0 = a file of GAMEDAT ("GAMEDAT\NAME"), d0.w = its block (-1 : the file, the first image of its first 17 blocks, or 37 : make_fly.whole_blocks) -> d0.w = the set's
 ; number (in_nsets ; one already made : its number), its images and its table (count, their offsets : longs) put in the stream, in_sets
 ; its offset ; d0.l < 0 : the file is missing. a5 : the room for its images. Keeps the others.
 in_set:
@@ -1635,8 +1635,19 @@ in_set:
 	moveq	#0,d6			; (their count)
 	tst.w	d7
 	bpl.s	.one
-	moveq	#17,d0
-	cmp.l	d0,d5
+	moveq	#17,d0		; (the first 17 blocks : the views of a big ship of type 14 ; 37 if block 17 has images : the
+	cmp.l	#37,d5			;  views of type 13 and 12, as a fighter's (the Concordia of mission 020, a Broadsword), 2026-12-27)
+	blo.s	.w17
+	move.l	a1,-(sp)
+	move.l	in_blk,a1
+	move.w	d0,-(sp)
+	bsr	in_block
+	tst.l	d0
+	movem.w	(sp)+,d0
+	move.l	(sp)+,a1
+	beq.s	.w17
+	moveq	#37,d0
+.w17:	cmp.l	d0,d5
 	bls.s	.w0
 	move.l	d0,d5
 .w0:	moveq	#0,d4
@@ -1760,7 +1771,7 @@ in_recipe:
 	bsr	in_set
 .shn:	addq.w	#1,d7
 	cmp.w	#100,d7
-	blo.s	.sh
+	blo	.sh
 	moveq	#0,d7			; MISSILE.Vnn block 0
 .mi:	lea	in_n_missile(pc),a0
 	move.w	d7,d0
@@ -3914,6 +3925,41 @@ in_n_stars:	dc.b	"GAMEDAT\STARS.00",0
 
 ; The installation (CAMP.PRG, before any video change, TOS text) : nothing if DATA\MUSIC.DAT is there ; else each file made and
 ; written, its name on the console -> Z set : failed (its message shown, a key waited for).
+; -> N clear : DATA\FLIGHT.DAT is there and of this version ("WC2F", IN_VERSION ; 4 : a player's big ship with its 37 views,
+; 2026-12-27 : an older one is made again with the CPITs). Keeps the registers but d0.
+in_flight_ok:
+	movem.l	d1-d2/a0-a2,-(sp)
+	subq.l	#8,sp
+	clr.l	(sp)
+	clr.w	-(sp)			; Fopen(name, 0)
+	pea	in_n_flight(pc)
+	move.w	#$3d,-(sp)
+	trap	#1
+	addq.l	#8,sp
+	move.w	d0,d2
+	bmi.s	.no
+	pea	(sp)			; Fread(6)
+	move.l	#6,-(sp)
+	move.w	d2,-(sp)
+	move.w	#$3f,-(sp)
+	trap	#1
+	lea	12(sp),sp
+	move.w	d2,-(sp)		; Fclose
+	move.w	#$3e,-(sp)
+	trap	#1
+	addq.l	#4,sp
+	cmp.l	#'WC2F',(sp)
+	bne.s	.no
+	cmp.w	#IN_VERSION,4(sp)
+	bne.s	.no
+	moveq	#0,d0
+	bra.s	.r
+.no:	moveq	#-1,d0
+.r:	addq.l	#8,sp
+	movem.l	(sp)+,d1-d2/a0-a2
+	tst.l	d0
+	rts
+
 in_install:
 	movem.l	d1-d7/a0-a6,-(sp)
 	lea	in_n_texts(pc),a0	; all there : nothing to do
@@ -3922,8 +3968,7 @@ in_install:
 	lea	in_n_music(pc),a0
 	bsr	in_exists
 	bmi.s	.go
-	lea	in_n_flight(pc),a0
-	bsr	in_exists
+	bsr	in_flight_ok		; (FLIGHT.DAT of another version : made again)
 	bmi.s	.go
 	lea	in_n_scenes(pc),a0
 	bsr	in_exists
@@ -3996,8 +4041,7 @@ in_install:
 	lea	in_t_write(pc),a0
 	tst.l	d0
 	bne.s	.free
-.fl:	lea	in_n_flight(pc),a0	; DATA\FLIGHT.DAT, DATA\CPITnn.DAT
-	bsr	in_exists
+.fl:	bsr	in_flight_ok		; DATA\FLIGHT.DAT, DATA\CPITnn.DAT (there, of this version : kept)
 	bpl.s	.sc
 	lea	in_t_flight(pc),a0
 	bsr	in_print

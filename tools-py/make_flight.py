@@ -107,7 +107,7 @@ def pieces(out):
         if (name, which) in known:
             continue
         bl = blocks((G / name).read_bytes())
-        pairs = [(x[3], mf.collection(x[3])[0]) for x in bl[:17]] if which is None else \
+        pairs = [(x[3], mf.collection(x[3])[0]) for x in bl[:mf.whole_blocks(name)]] if which is None else \
             [(bl[which][3], o) for o in mf.collection(bl[which][3])]
         at = []
         for b, o in pairs:
@@ -136,7 +136,7 @@ def main():
         if (name, which) not in known:
             bl = blocks((G / name).read_bytes())
             if which is None:
-                pairs = [(x[3], mf.collection(x[3])[0]) for x in bl[:17]]
+                pairs = [(x[3], mf.collection(x[3])[0]) for x in bl[:mf.whole_blocks(name)]]
             else:
                 pairs = [(bl[which][3], o) for o in mf.collection(bl[which][3])]
             at = [piece(None, image_preparee(b, o)) for b, o in pairs]

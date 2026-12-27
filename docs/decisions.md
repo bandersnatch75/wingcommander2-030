@@ -732,3 +732,24 @@ hardware-tests.md and decisions.md), against WC2 :
   buttons ; `$3e8` / `$3ea` steps with keypad + / - held ; `$3ec` the set point. FLY : * 14 steps : 200 -> 70, # : 200 -> 330 ; FIGHT :
   the pause's box, the afterburner. Hatari has no joypad : to try on the machine.
 
+
+## 2026-12-27 : the big ships' views 17 to 36 (a tester : the Broadsword's flames alone, no Concordia at the return)
+
+- Tester (0.5.1) : in Niven's first mission (020, a Broadsword), the autopilot's view from outside showed the ship from the front,
+  then only its flames once it had passed ; back at the Concordia, often no Concordia in sight, though it answered the VID-COM.
+- One cause : FLIGHT.DAT held a big ship's file as the first image of its first 17 blocks. That is all a ship of type 14 uses (loop.i's
+  views + 7Ch : 0 to 16), but types 13 and 12 take the fighters' views (0 to 36) : a Broadsword (type 12, a big ship's file) and most
+  big ships of type 13 (Niven's Concordia : SHIP.V18). A view above 16 had no image : nothing drawn (object_image, "unknown image").
+  Seen in Hatari : mission 020's Concordia projected in the centre, view 17 (`O_LOADED` 11h), nothing on screen.
+- Now : a big ship's file whose block 17 holds images keeps 37 (`make_fly.whole_blocks`, install.i `in_set` : V02, V11-V21, V25,
+  V48) ; the others 17 (V23, V24, V26 : type 14). FLIGHT.DAT 4.18 -> 5.26 MB ; its version 4 : CAMP makes FLIGHT.DAT and the CPITs again
+  when it finds another version (`in_flight_ok`, before only its presence was checked).
+- Checks : install_test.sh (FLIGHT.DAT, CPITs, SETS.BIN : the same as Python's) ; `OPTS="-DAUTO_DEMO=1 -DNO_SOUND=1" scripts/flight_one.sh 020 V`
+  (the Broadsword from behind, going away) ; `scripts/home_test.sh` (FLIGHT `-DHOME_DEMO` : the player invulnerable, the enemies of the
+  first 10 destroyed, ap_check's enemies ignored, A every 100 steps ; at step 300 the last point aimed at (`HOME_POINT`), the player put
+  `HOME_DX`, `HOME_DZ` before it : the return flown by the autopilot ; 020 from its last point : the Concordia ahead) ; render_test.sh
+  (default, `STATE=jump`) : the same as before.
+- Found on the way, not changed : under CAMP on a Falcon of 14 MB without fast RAM, FSCENE.PRG (2.6 MB) does not fit next to CAMP and
+  FLIGHT : Pexec refuses it and the scene inside the flight is skipped, before this change too (FLIGHT.DAT 4.18 MB : Hatari's GEMDOS
+  "Program too large"). The largest block left once FLIGHT is loaded : 570 KB (was ~1.6 MB). With fast RAM the scene plays.
+  SO2's V48 : views up to 61 (`loop.so2_views`, blocks 41-65 after its target's 37-40) : how the original maps them is not read yet.

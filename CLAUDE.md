@@ -143,7 +143,7 @@ explain the choices to the owner in French.
   J at step 40, traced at `$3e0` ; the view from outside (13 : `P_VIEWS` 4) ; `STATE=jump scripts/render_test.sh 200 2` (RENDTJ) : its pixels.
 - **Autopilot** (key A : 0x66e9, its check 0x9409, the autopilot 0x2948c : the wing follows, 120 images of the view from outside, leaps,
   the formation) : `autopilot.py`, `test_autopilot.py [N [SEED]]` (`WHY=1`, `WATCH_AT=hex`, `ONLY=turns`) ; `src/autopilot.i`, `ONLY=autopilot
-  scripts/loop68_test.sh`. `AUTO.PRG` (`MAIN_SRC=fly.s scripts/variant.sh AUTO -DAUTO_DEMO=1 -DNO_SOUND=1`) : A at step 40, traced at `$3e0`.
+  scripts/loop68_test.sh`. `AUTO.PRG` (`MAIN_SRC=fly.s scripts/variant.sh AUTO -DAUTO_DEMO=1 -DNO_SOUND=1`) : A at step 40, traced at `$3e0`. `scripts/home_test.sh SSM VBL` (FLIGHT `-DHOME_DEMO`, `STEP`, `OPTS="-DHOME_POINT=p -DHOME_DX=x -DHOME_DZ=z"`, `EXTRA_M`) : the return to the home ship flown by the autopilot, pictures and `$3e0` in `shots/homeSSM` (docs/decisions.md 2026-12-27). **A big ship's file** : 17 views (type 14) or 37 (block 17 has images : types 13, 12) : `make_fly.whole_blocks`, install.i `in_set`.
 - **Ejections** (Ctrl+E, 0x675b : B0 = 2 unless the ejection system is destroyed, a sound if it fails ; a wingman whose pilot may eject, 7170, ejects
   instead of dying, 0x46890 ; his pod when his ship's life is out, 0x4693d : class 2Ch, PILOTANM.VGA block 2 ; then the wave's script 4685 + 12Ch) :
   `eject.py`, `test_eject.py [N [SEED [FUNCTION]]]` (~10 s for 40), `src/eject.i`, `ONLY=eject scripts/loop68_test.sh`. Ctrl : D148 2800h, Alt : 300h (fly.s

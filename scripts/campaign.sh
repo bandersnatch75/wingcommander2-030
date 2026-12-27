@@ -55,7 +55,7 @@ else for c in "" 1 2; do cp "$IN/-1${c:+c$c}" "$HDN/DATA/SCENE$c.IN"; cp "$IN/-1
   cp "$IN/100" "$HDN/DATA/FLYSCENE.IN"; cp "$IN/100.r" "$HDN/DATA/FLYSCENE.INR"; fi
 HD="$HDN" source scripts/hatari-common.sh
 if [ -n "$TEST" ]; then
-  printf 'screenshot %s\nm $3c0-$3ff\n' "$HDN.png" > "$HDN.ini"
+  printf "screenshot %s\nm \$3c0-\$3ff\n${EXTRA_M}" "$HDN.png" > "$HDN.ini"
   echo "b VBL = $VBLS :once :quiet :trace :file $HDN.ini" > "$HDN.cmd"
   exec env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$HATARI" "${HATARI_OPTS[@]}" --sound "${SOUND:-off}" --fast-forward on --conout 2 \
     --parse "$HDN.cmd" --run-vbls $((VBLS+5)) --auto 'C:\CAMP.PRG' > "$HDN.log" 2>&1

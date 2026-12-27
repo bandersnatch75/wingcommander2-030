@@ -428,6 +428,9 @@ EVENT_SECTOR	equ	1
 	ifd	AUTO_DEMO
 	bsr	auto_keys
 	endc
+	ifd	HOME_DEMO
+	bsr	home_keys
+	endc
 	bsr	keyboard_step
 	tst.w	$7d52(a5)		; (a jump going on : no keys, the player's AI flies him, 0x736d)
 	bne.s	.nokeys
@@ -611,6 +614,72 @@ jump_keys:
 	move.l	O_FUEL(a5),$3f4.w
 	rts
 	endc
+	endc
+
+	ifd	HOME_DEMO
+; (a test : the mission flown to its end by the autopilot, the player invulnerable, ap_check's enemies ignored : A pressed every
+; 100 steps from the 40th ; $3e0 : the steps, $3e2 : the point aimed at, $3e4 : the sector, $3e6 : the autopilot going)
+home_keys:
+	clr.w	G_MORTAL(a5)
+	moveq	#1,d0			; (every enemy ship among the first 10 destroyed, as Ctrl+K)
+.k:	cmp.w	#12,O_TYPE(a5,d0.w*2)
+	blt.s	.kn
+	cmp.w	#9,O_STATE(a5,d0.w*2)
+	beq.s	.kn
+	move.w	O_SIDE(a5,d0.w*2),d1
+	cmp.w	O_SIDE(a5),d1
+	beq.s	.kn
+	movem.l	d0/d2-d7/a0-a4,-(sp)
+	clr.w	O_SKILL(a5,d0.w*2)
+	moveq	#0,d1
+	bsr	w_destroy
+	movem.l	(sp)+,d0/d2-d7/a0-a4
+.kn:	addq.w	#1,d0
+	cmp.w	#10,d0
+	blo.s	.k
+	addq.w	#1,$3e0.w
+	cmp.w	#300,$3e0.w		; (step 300 : the point aimed at, HOME_POINT, default the last one)
+	bne.s	.hp
+	ifd	HOME_POINT
+	move.b	#HOME_POINT,G_POINT(a5)
+	else
+	move.b	$44e1(a5),d0
+	subq.b	#1,d0
+	move.b	d0,G_POINT(a5)
+	endc
+	moveq	#0,d0			; (the autopilot's choice : that point too)
+	move.b	$44e2(a5),d0
+	move.b	G_POINT(a5),$44e3(a5,d0.w)
+	bsr	point_aimed		; (the player put 20000 before it, along x)
+	ifnd	HOME_DX
+HOME_DX	equ	20000
+HOME_DZ	equ	0
+	endc
+	move.l	(a4)+,d0
+	add.l	#HOME_DX<<8,d0
+	move.l	d0,O_POS(a5)
+	move.l	(a4)+,O_POS+4(a5)
+	move.l	(a4)+,d0
+	add.l	#HOME_DZ<<8,d0
+	move.l	d0,O_POS+8(a5)
+.hp:	move.w	$3e0.w,d0
+	ext.l	d0
+	divu.w	#100,d0
+	swap	d0
+	cmp.w	#40,d0
+	bne.s	.r
+	st	loop_held+$1e
+	bra.s	.t
+.r:	cmp.w	#43,d0
+	bne.s	.t
+	sf	loop_held+$1e
+.t:	move.b	G_POINT(a5),d0
+	ext.w	d0
+	move.w	d0,$3e2.w
+	move.w	$441c(a5),$3e4.w
+	move.w	AP_GOING(a5),$3e6.w
+	move.l	a5,$3fc.w
+	rts
 	endc
 
 	ifd	AUTO_DEMO

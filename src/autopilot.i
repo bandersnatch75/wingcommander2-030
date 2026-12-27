@@ -92,6 +92,9 @@ ap_check:
 	move.w	#AP_NEAR,d4
 	bra.s	.s
 .e:	move.w	#$3e80,d1
+	ifd	HOME_DEMO		; (fly.s's test : the enemies ignored)
+	bra.s	.h
+	endc
 	bsr	w_enemy_near_r
 	beq.s	.h
 	move.w	#AP_ENEMY,d4
