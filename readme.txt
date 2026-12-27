@@ -1,6 +1,6 @@
 ==============================================================================
        Wing Commander II 030 - Atari Falcon030 and TT030 port
-                       version 0.5.1 (test version)
+                       version 0.5.2 (test version)
 ==============================================================================
 
 Wing Commander II 030 is an unofficial, non-commercial port of Wing Commander
@@ -11,6 +11,15 @@ version), and the Atari converts it once, at the first start.
 
 This is a test version, developed and tested under the Hatari emulator.
 Thank you for trying it and for reporting what you see (section 6).
+
+New in 0.5.2: the big ships are drawn from every side: the Broadsword seen
+from behind in the autopilot's view (only its engines' flames were seen),
+the Concordia in sight at the return of Niven's missions. The flight reads
+only the pictures its mission uses: on a Falcon of 14 MB without fast RAM,
+the scenes inside a flight now play (they were skipped for lack of memory).
+Players of 0.5.1: copy the new programs over the old ones; their first
+start makes DATA\FLIGHT.DAT and the CPITnn.DAT files again (about a minute
+on a standard Falcon), the other files of DATA are kept.
 
 New in 0.5.1: the joypad in flight as in Wing Commander I 030: C =
 afterburner, Option = navigation map, Pause = pause, keypad 0-9 = the
