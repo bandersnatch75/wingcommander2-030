@@ -753,3 +753,22 @@ hardware-tests.md and decisions.md), against WC2 :
   FLIGHT : Pexec refuses it and the scene inside the flight is skipped, before this change too (FLIGHT.DAT 4.18 MB : Hatari's GEMDOS
   "Program too large"). The largest block left once FLIGHT is loaded : 570 KB (was ~1.6 MB). With fast RAM the scene plays.
   SO2's V48 : views up to 61 (`loop.so2_views`, blocks 41-65 after its target's 37-40) : how the original maps them is not read yet.
+
+
+## 2026-12-27 : FLIGHT reads only the image sets of its mission (the scenes inside the flight on 14 MB)
+
+- FLIGHT read the whole FLIGHT.DAT (5.26 MB with the big ships' 37 views) : under CAMP on a Falcon of 14 MB without fast RAM, FSCENE.PRG
+  (2.6 MB) was refused by Pexec and the scenes inside the flight skipped (above).
+- FLIGHT.DAT's version 5 : the recipe's sets moved to an area at the file's end (piece `IMAGES`), each set its table first, then its
+  images (`make_flight.set_bytes`) : a set runs from its table to the next one's. SETS and SETDIR are written once the area is made
+  (install.i : the set numbers kept first, `in_recipe` run after SO2VIEWS, Fseek back). The CPITs are made for the place right after
+  the part before IMAGES.
+- FLIGHT (`flycamp.i`) : camp_load reads up to IMAGES only (2.2 MB with the largest CPIT) ; camp_cockpit, once ms_tables has run,
+  `camp_sets` : the sets of IMAGES named by ms_tb (KINDS, SHIPS, CLASSES, OBJECTS : every sector's ships) and by the cockpit's entry,
+  read into one Mxalloc block (Fseek / Fread each), their offsets moved (still from pp_base) ; the others point to an empty set.
+  0.6 MB (mission 010) to 1.5 MB (the largest) instead of 3.5 MB.
+- Checks : install_test.sh (FLIGHT.DAT identical to Python's, byte for byte) ; mission_shots.sh (48 flights) ; the 48 with the autopilot
+  for 4000 VBLs and `-DSET_CHECK` : no set asked that was not read (a control without KINDS's marks : mission 010 asks set 0Bh) ;
+  `campaign.sh -t ... memchk` (14 MB, no fast RAM, `-DEVENT_TEST=114`) : FSCENE loaded and played, the flight after it ; TT (FLIGHT8) ;
+  home_test.sh 020 (the Concordia) ; render_test.sh, mstart68_test.sh, speech_test.sh.
+- campaign.sh's `MISSIONS` now runs make_missions.py with `SOURCE=x` (the bench's per-mission fly.i of the old path no longer matched).

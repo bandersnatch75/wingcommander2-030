@@ -56,15 +56,16 @@ OUTPUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "build/data")
 # sets of the instruments first, at fixed numbers (an empty set for one the cockpit has not).
 PIECES = ("STATE", "PAL16", "TRIG", "VIEWS", "HITS", "PILOT", "KINDS", "SHIPS", "CLASSES", "POINTS", "FLAMES", "FONT", "VFONT", "RADIO",
           "MAPFRAME", "MAPBACK", "ARROW", "SECTORS", "SETS", "OBJECTS", "MISSION", "COCKPITS", "SETDIR",
-          "BASE", "START", "BASE1", "START1", "BASE2", "START2", "SO2VIEWS")    # (BASE, START : the mission's start on the
-                    #  68030, mstart68.py ; 1 : SO1's, 2 : SO2's ; SO2VIEWS : SO2.EXE's fourth part of the views' images, loop.so2_views)
+          "BASE", "START", "BASE1", "START1", "BASE2", "START2", "SO2VIEWS", "IMAGES")    # (BASE, START : the mission's start on the
+                    #  68030, mstart68.py ; 1 : SO1's, 2 : SO2's ; SO2VIEWS : SO2.EXE's fourth part of the views' images, loop.so2_views ;
+                    #  IMAGES : FLIGHT.DAT's area of the recipe's sets, at its end (make_flight.py ; 0 : none, the sets where they are)
 # A mission's own pieces (make_flight.py : DATA\Mssm.DAT, the rest in DATA\FLIGHT.DAT ; fly.s pp_mission)
 MISSION_PIECES = ("STATE", "KINDS", "SHIPS", "CLASSES", "OBJECTS", "POINTS", "FLAMES")
 VARIABLE_SETS = (1, 4, 5)                                   # (FIXED_SETS : those of the cockpit, COCKPITS)
 COCKPIT_SIZE = 20
 HEAD = 8 + 4 * len(PIECES)
 FIXED_SETS = ("scenery", "gauges", "cross", "flame", "outline", "arcs", "static", "hand")   # (hand : PILOTANM.VGA block 3, hand.py)
-VERSION = 4
+VERSION = 5
 PROGRAMS = {"start": "fly", "fight": "flyf", "lock": "flyl", "jump": "flyj"}
 TL_ROWS = 25                                                # rows of 8 lines of the tiles (src/tiles.i) : the wing's view, 200 lines
 # Images that the original only has in memory when it finds EMS (GOG's DOSBox : it does) : great explosions, wrecks ; the pieces
@@ -475,7 +476,7 @@ def main():
     piece("SETDIR", set_dir(known, len(sets)))
     import loop
     piece("SO2VIEWS", loop.so2_views())                     # (SO2's own views : loop.i ship_view, w_campaign 2)
-    assert set(at_piece) == set(PIECES) - {"BASE", "START", "BASE1", "START1", "BASE2", "START2"}     # (those : FLIGHT.DAT's only, make_flight.py)
+    assert set(at_piece) == set(PIECES) - {"BASE", "START", "BASE1", "START1", "BASE2", "START2", "IMAGES"}     # (those : FLIGHT.DAT's only, make_flight.py)
     data = (b"WC2F" + words(VERSION, flags) + longs(*(at_piece.get(n, 0) for n in PIECES))) + data[HEAD:]
     consts += [(f"P_{n}", 4 * k) for k, n in enumerate(PIECES)]
     consts += [("P_COUNT", len(PIECES)), ("P_VERSION", VERSION)]

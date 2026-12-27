@@ -208,10 +208,11 @@ explain the choices to the owner in French.
   for all 48 ; `ALL=1`, `SHOW=n`, `PRE=1` : from the bench's segment). **00BC = 1 in every bench state** (the "Origin" argument : debug keys) : 0 for the player ; `docs/analysis.md` "The mission start". Overlay code : hook at its stub, `mstart.code_offset`.
   **The flight's data from the model** : `tools-py/wc/mstate.py` (state, palette = BRIEF.PAL block 0 with colour 248 from B420, cockpit,
   image pointers from the fake pointers, skip / out) : states "xSSM" of `start_state.py` ; `SOURCE=x tools-py/make_missions.py [-f]` -> `tools-py/make_flight.py` :
-  **the data split** : `DATA\FLIGHT.DAT` (~3.5 MB : what the 48 share, every image set of the recipe, the COCKPITS table, SETDIR, the radio without speech),
-  `DATA\CPITnn.DAT` (0.8 MB : PCSHIP.Vnn's views, lights, pilot ; made for the place right after FLIGHT.DAT, read there) and
+  **the data split** : `DATA\FLIGHT.DAT` (~5.3 MB : what the 48 share, the COCKPITS table, SETDIR, the radio without speech ; at its end the area
+  `IMAGES` : every image set of the recipe, each its table then its images),
+  `DATA\CPITnn.DAT` (0.8 MB : PCSHIP.Vnn's views, lights, pilot ; made for the place right after FLIGHT.DAT's part before IMAGES, read there) and
   each mission's `Mssm.DAT` (~90 KB : "WC2M", `make_fly.MISSION_PIECES` : state, tables, flames) now only in `build/campaign/ref` : the tests' reference, FLIGHT no longer reads it ;
-  FLIGHT (`flycamp.i` camp_load : FLIGHT.DAT with room for the largest CPIT ; camp_mstart : the start ; camp_cockpit : CPITnn.DAT, nn its player's class's file) (~3.5 MB ; under CAMP 3.2 MB of 14 left : `FLIGHT_OPTS=-DMEM_LEFT=1` for `scripts/campaign.sh -t`), then the speech of the pilots here from the player's
+  FLIGHT (`flycamp.i` camp_load : FLIGHT.DAT with room for the largest CPIT ; camp_mstart : the start ; camp_cockpit : CPITnn.DAT, nn its player's class's file ; camp_sets : only the sets of IMAGES the mission uses, ms_tb's and the cockpit's, read into a block of their own, the others an empty set ; `-DSET_CHECK` : a set not read but asked, at `$3f0`) (2.2 MB + the mission's sets, 0.6 to 1.5 MB ; FSCENE fits on 14 MB without fast RAM : `FLIGHT_OPTS=-DMEM_LEFT=1` for `scripts/campaign.sh -t`), then the speech of the pilots here from the player's
   `GAMEDAT\COMMUNIC.Snn` (`src/gamedat.i` gd_speech ; gd_lzw, shared with sceneheap.i) ; `scripts/speech_test.sh [SSM...]` (`ALL=1` : every pilot, LZW too) :
   its blocks and the sum of their bytes against Python's. **The mission's start on the 68030** (`src/mstart.i` ms_start : game_state's mission part, then 0x30ba5 and
   0x728d's head, as `mstart.setup` ; data : FLIGHT.DAT's BASE (`mstart.base` in the 68000's order) and START (`tools-py/wc/mstart68.py` start_piece :

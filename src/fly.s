@@ -92,6 +92,22 @@ FLIGHT_SOUNDS	equ	1
 	include	"eject.i"
 	include	"mission.i"
 	include	"fields.i"
+; (in object_image, in_image : d0.w a set ; -DSET_CHECK : a set the mission was not given read, its number at $3f0, a count at $3f2)
+SET_CHECK	macro
+	ifd	SET_CHECK
+	ifd	CAMP_CHILD
+	move.l	a0,-(sp)
+	lea	camp_empty,a0
+	sub.l	pp_base,a0
+	cmp.l	([pp_tab+P_SETS],d0.w*4),a0
+	bne.s	.sck\@
+	move.w	d0,$3f0.w
+	addq.w	#1,$3f2.w
+.sck\@:	move.l	(sp)+,a0
+	endc
+	endc
+	endm
+
 	ifd	FLY_SCENES
 	include	"flyscene.i"
 	endc
@@ -1616,6 +1632,7 @@ object_image:
 	bra.s	.im
 .sc:	move.w	O_IMAGE(a5,d4.w*2),d1	; scenery : set 0
 .im:	move.l	pp_base,a0
+	SET_CHECK
 	move.l	([pp_tab+P_SETS],d0.w*4),d0
 	lea	(a0,d0.l),a1
 	ext.l	d1

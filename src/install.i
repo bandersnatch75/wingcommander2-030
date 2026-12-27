@@ -1686,14 +1686,17 @@ in_set:
 	bsr	.add
 	addq.l	#1,d3
 	bra.s	.o1
-.put:	move.l	a5,a0			; the images
-	move.l	a1,d0
-	sub.l	a5,d0
-	bsr	in_put
+.put:	move.l	d6,d0			; the table first (make_flight.set_bytes) : the images after it
+	lsl.l	#2,d0
+	addq.l	#4,d0
+	move.l	in_tmp,a0
+	move.l	d6,d1
+	bra.s	.p2
+.p1:	add.l	d0,(a0)+
+.p2:	dbra	d1,.p1
 	move.w	in_nsets,d0		; the table
 	move.l	in_sets,a0
 	move.l	in_pos,(a0,d0.w*4)
-	move.l	in_tmp,a0
 	move.l	d6,-(sp)
 	move.l	sp,a0
 	moveq	#4,d0
@@ -1702,6 +1705,10 @@ in_set:
 	move.l	in_tmp,a0
 	move.l	d6,d0
 	lsl.l	#2,d0
+	bsr	in_put
+	move.l	a5,a0			; the images
+	move.l	a1,d0
+	sub.l	a5,d0
 	bsr	in_put
 	move.w	in_nsets,d0		; known
 	mulu.w	#IN_KNOWN,d0
@@ -3763,9 +3770,17 @@ in_flight:
 	bsr	in_zero
 	moveq	#IP_COCKPITS,d1
 	bsr	in_piece
-	bsr	in_recipe
-	tst.l	d0
-	bmi	.c
+	move.w	in_nsets,in_rsv		; the recipe's sets : their numbers kept, made in the area at the end (IMAGES)
+	move.w	#IN_NRECIPE-1,d1
+	move.w	in_nsets,d0
+	mulu.w	#IN_KNOWN,d0
+	lea	in_known,a0
+	add.l	d0,a0
+.rz:	moveq	#IN_KNOWN-1,d0		; (no name : never found until made)
+.rz1:	clr.b	(a0)+
+	dbra	d0,.rz1
+	addq.w	#1,in_nsets
+	dbra	d1,.rz
 	moveq	#2,d0			; FONT, VFONT
 	bsr	in_font
 	moveq	#IP_FONT,d1
@@ -3815,7 +3830,25 @@ in_flight:
 	bne	.c
 	moveq	#IP_SO2VIEWS,d1
 	bsr	.pc
-	move.l	in_pos,in_base0		; the cockpits' files, made for the place after FLIGHT.DAT
+	move.l	in_pos,in_base0		; the cockpits' files, made for the place after what FLIGHT reads whole
+	move.l	in_pos,in_at+IP_IMAGES*4
+	move.w	in_nsets,-(sp)		; the area : the recipe's sets (table first), then SETS and SETDIR written again
+	move.w	in_rsv,in_nsets
+	bsr	in_recipe
+	move.w	(sp)+,d1
+	tst.l	d0
+	bmi	.c
+	move.w	in_rsv,d0
+	add.w	#IN_NRECIPE,d0
+	cmp.w	in_nsets,d0
+	bne	.c0
+	move.w	d1,in_nsets
+	move.l	in_at+IP_SETS*4,d0
+	bsr	.seek
+	bsr	in_setspiece
+	move.l	in_at+IP_SETDIR*4,d0
+	bsr	.seek
+	bsr	in_setdir
 	bsr	in_flush
 	move.w	in_wh,in_flwh
 	move.w	in_err,in_flerr
@@ -3863,6 +3896,18 @@ in_flight:
 	bra.s	.r
 .e:	moveq	#-1,d0
 .r:	movem.l	(sp)+,d1-d7/a0-a4
+	rts
+.c0:	moveq	#-1,d0			; (the recipe's count not IN_NRECIPE)
+	bra	.c
+; d0.l = a place in the file : the buffer written, the file and in_pos there
+.seek:	bsr	in_flush
+	move.l	d0,in_pos
+	clr.w	-(sp)
+	move.w	in_wh,-(sp)
+	move.l	d0,-(sp)
+	move.w	#$42,-(sp)		; Fseek
+	trap	#1
+	lea	10(sp),sp
 	rts
 ; a piece made at a5, d0.l its length (< 0 : an error, kept), d1.w its number
 .pc:	tst.l	d0
@@ -4164,6 +4209,7 @@ in_tmp:		ds.l	1		; (in_place's : $10000)
 in_name:	ds.b	32
 in_sets:	ds.l	1		; (the sets' offsets in FLIGHT.DAT : IN_SETMAX longs)
 in_nsets:	ds.w	1
+in_rsv:		ds.w	1
 in_pos:		ds.l	1		; (the stream : its position)
 in_wh:		ds.w	1		; (its handle)
 in_err:		ds.w	1		; (a write failed)

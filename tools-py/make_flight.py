@@ -106,16 +106,38 @@ def pieces(out):
     for name, which in recipe():
         if (name, which) in known:
             continue
-        bl = blocks((G / name).read_bytes())
-        pairs = [(x[3], mf.collection(x[3])[0]) for x in bl[:mf.whole_blocks(name)]] if which is None else \
-            [(bl[which][3], o) for o in mf.collection(bl[which][3])]
-        at = []
-        for b, o in pairs:
-            at.append(len(data))
-            data += even(image_preparee(b, o))
         known[name, which] = len(data)
-        data += longs(len(at), *at)
+        data += set_bytes(len(data), set_images(name, which))
     (Path(out) / "SETS.BIN").write_bytes(data)
+
+
+def set_images(name, which):
+    """A set's images : a block's, or a big ship's file (the first image of each of its first whole_blocks)."""
+    bl = blocks((G / name).read_bytes())
+    if which is None:
+        pairs = [(x[3], mf.collection(x[3])[0]) for x in bl[:mf.whole_blocks(name)]]
+    else:
+        pairs = [(bl[which][3], o) for o in mf.collection(bl[which][3])]
+    return [image_preparee(b, o) for b, o in pairs]
+
+
+def set_bytes(at, images):
+    """A set as FLIGHT.DAT holds it, at offset at : its table first (count, the images' offsets : longs), then its images (each
+    even) ; a set's bytes run from its table to the next set's (FLIGHT reads only the sets its mission uses : flycamp.i camp_sets)."""
+    out, p = [], at + 4 + 4 * len(images)
+    for b in images:
+        out.append(p)
+        p += len(even(b))
+    return longs(len(images), *out) + b"".join(even(b) for b in images)
+
+
+def recipe_count():
+    """The recipe's new sets (not FIXED's) : install.i's IN_NRECIPE (make_insttab.py)."""
+    seen, fixed = set(), set(FIXED.values())
+    for k in recipe():
+        if k not in fixed:
+            seen.add(k)
+    return len(seen)
 
 
 def main():
@@ -130,18 +152,17 @@ def main():
             at_piece[name] = at
         data.extend(even(b))
         return at
-    known, sets = {}, []
+    known, sets, area, in_area = {}, [], [], [False]
 
     def image_set(name, which):
         if (name, which) not in known:
-            bl = blocks((G / name).read_bytes())
-            if which is None:
-                pairs = [(x[3], mf.collection(x[3])[0]) for x in bl[:mf.whole_blocks(name)]]
-            else:
-                pairs = [(bl[which][3], o) for o in mf.collection(bl[which][3])]
-            at = [piece(None, image_preparee(b, o)) for b, o in pairs]
+            images = set_images(name, which)
             known[name, which] = len(sets)
-            sets.append(piece(None, longs(len(at), *at)))
+            if in_area[0]:                                  # (the recipe's : in the area at the end, IMAGES)
+                sets.append(None)
+                area.append((len(sets) - 1, images))
+            else:
+                sets.append(piece(None, set_bytes(len(data), images)))
         return known[name, which]
 
     missions = {}
@@ -164,8 +185,11 @@ def main():
         assert got == k, (n, got)
     empty = mf.VARIABLE_SETS[1]                             # (an empty set : a cockpit without outline or arcs)
     piece("COCKPITS", bytes(mf.COCKPIT_SIZE * 64))          # (filled at the end : the cockpits' files after FLIGHT.DAT)
-    for name, which in recipe():                            # every image set a flight may use, in a fixed order
+    in_area[0] = True
+    for name, which in recipe():                            # every image set a flight may use, in a fixed order : at the end
         image_set(name, which)
+    in_area[0] = False
+    assert len(area) == recipe_count()
     done = {}
     for ship in cockpit_files():
         done[ship] = cockpit_info(ship, image_set, empty)
@@ -202,7 +226,7 @@ def main():
     piece("VFONT", mf.font(blocks((G / "FONTS.FNT").read_bytes())[1][3]))
     mf.radio_data(f.Mem(missions[mstart.ALL[0]][3], None), piece, image_set, [], here=set())
     mf.navmap_data(piece)
-    piece("SETS", longs(*sets))
+    piece("SETS", bytes(4 * len(sets)))                    # (filled at the end : the area's sets)
     piece("MISSION", mf.mission_data())
     piece("SETDIR", mf.set_dir(known, len(sets)))
     import mstart68
@@ -215,7 +239,7 @@ def main():
     import loop
     piece("SO2VIEWS", loop.so2_views())
     # each cockpit : DATA\CPITnn.DAT, made as if read right after FLIGHT.DAT (its offsets from FLIGHT.DAT's start)
-    base, cockpits = len(data), bytearray(mf.COCKPIT_SIZE * 64)
+    base, cockpits = len(data), bytearray(mf.COCKPIT_SIZE * 64)   # (FLIGHT : the cockpit right after what it reads whole)
     for ship, (windows, outside, own, flags) in sorted(done.items()):
         mine = bytearray()
 
@@ -229,6 +253,11 @@ def main():
         (OUTPUT / f"CPIT{nn:02d}.DAT").write_bytes(bytes(mine))
         sizes_c.append(len(mine))
     data[at_piece["COCKPITS"]:at_piece["COCKPITS"] + len(cockpits)] = cockpits
+    at_piece["IMAGES"] = base                               # the recipe's sets, from base to the end (table first)
+    for k, images in area:
+        sets[k] = len(data)
+        data.extend(set_bytes(len(data), images))
+    data[at_piece["SETS"]:at_piece["SETS"] + 4 * len(sets)] = longs(*sets)
     head = b"WC2F" + words(mf.VERSION, 0) + longs(*(at_piece.get(n, 0) for n in mf.PIECES))
     data[:mf.HEAD] = head
     (OUTPUT / "FLIGHT.DAT").write_bytes(bytes(data))

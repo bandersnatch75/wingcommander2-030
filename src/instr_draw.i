@@ -47,6 +47,7 @@ sight_target:
 ; d0.w = set, d1.w = number -> a0 = picture (prepared format of scale.i) ; keeps d2-d7
 in_image:
 	move.l	pp_base,a0
+	SET_CHECK
 	move.l	([pp_tab+P_SETS],d0.w*4),d0
 	lea	(a0,d0.l),a1
 	add.l	4(a1,d1.w*4),a0

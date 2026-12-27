@@ -95,6 +95,21 @@ camp_load:
 	bra.s	.cp
 .cpe:	tst.l	d3
 	beq	.no
+	move.l	d4,camp_file
+	lea	camp_head,a5			; its head : IMAGES, the area of the recipe's sets at its end (camp_sets reads those used)
+	move.l	#8+4*P_COUNT,d6
+	bsr	.read
+	beq	.r
+	cmp.l	#"WC2F",camp_head
+	bne	.no
+	cmp.w	#P_VERSION,camp_head+4
+	bne	.no
+	move.l	camp_head+8+P_IMAGES,d5
+	tst.l	d5				; (what FLIGHT reads whole : up to IMAGES)
+	beq	.no
+	cmp.l	d4,d5
+	bhi	.no
+	move.l	d5,d4
 	move.l	d4,d6
 	add.l	d3,d6
 	bsr	.alloc
@@ -224,6 +239,8 @@ camp_cockpit:
 	add.l	a0,d0
 	move.l	d0,(a1)+
 	dbra	d1,.c
+	bsr	camp_sets			; the image sets the mission uses (a2 : the cockpit's)
+	beq	.no
 	move.l	pp_tab+P_SETS,a1		; its sets
 	moveq	#1,d1
 	bsr.s	.set
@@ -242,6 +259,157 @@ camp_cockpit:
 	rts
 .set:	move.w	(a2)+,d0			; d1 = the slot <- the set of the next word
 	move.l	(a1,d0.w*4),(a1,d1.w*4)
+	rts
+
+; The image sets of FLIGHT.DAT's area (IMAGES, at its end : make_flight.py) that the mission uses, read into memory of their own, their
+; offsets made for that place (still from pp_base) ; the others : an empty set. Used : those of ms_tb (KINDS, SHIPS, CLASSES, OBJECTS)
+; and the cockpit's three (a2 : its COCKPITS entry's words). A set of the area runs from its table to the next one's, the last to the
+; file's end. Z set : no memory, or not read. Keeps the registers.
+camp_sets:
+	movem.l	d1-d7/a0-a6,-(sp)
+	move.l	pp_base,a4
+	move.l	pp_tab+P_SETS,a3
+	move.l	pp_tab+P_SETDIR,a0
+	move.w	(a0),d7				; the sets' count
+	cmp.w	#256,d7
+	bhi	.no
+	move.l	pp_tab+P_IMAGES,d6
+	sub.l	a4,d6				; IMAGES (from pp_base)
+	lea	camp_need,a0
+	moveq	#256/32-1,d0
+.z:	clr.l	(a0)+
+	dbra	d0,.z
+	lea	camp_need,a0
+	moveq	#3-1,d1				; the cockpit's
+	move.l	a2,a1
+.ck:	moveq	#0,d0
+	move.w	(a1)+,d0
+	bsr	.mark
+	dbra	d1,.ck
+	lea	ms_tb+TB_KINDS,a1		; KINDS : the set of each pair
+	moveq	#48-1,d1
+.kn:	moveq	#0,d0
+	move.b	(a1),d0
+	bsr	.mark
+	addq.l	#2,a1
+	dbra	d1,.kn
+	lea	ms_tb+TB_SHIPS,a1		; SHIPS, CLASSES, OBJECTS : every byte
+	move.w	#TB_POINTS-TB_SHIPS-1,d1
+.sh:	moveq	#0,d0
+	move.b	(a1)+,d0
+	bsr	.mark
+	dbra	d1,.sh
+	moveq	#0,d5				; the sizes of those used
+	moveq	#0,d1
+	bra.s	.s2
+.s1:	bsr	.extent
+	bmi.s	.s3
+	bfextu	(a0){d1:1},d0
+	beq.s	.s3
+	add.l	d3,d5
+.s3:	addq.w	#1,d1
+.s2:	cmp.w	d7,d1
+	blo.s	.s1
+	sub.l	a5,a5
+	tst.l	d5
+	beq.s	.rd
+	move.w	#3,-(sp)			; Mxalloc(sizes, any memory)
+	move.l	d5,-(sp)
+	move.w	#$44,-(sp)
+	trap	#1
+	addq.l	#8,sp
+	tst.l	d0
+	beq	.no
+	move.l	d0,a5
+.rd:	clr.w	-(sp)				; Fopen
+	pea	camp_common
+	move.w	#$3d,-(sp)
+	trap	#1
+	addq.l	#8,sp
+	tst.l	d0
+	bmi	.no
+	move.w	d0,d4
+	moveq	#0,d1
+	bra	.r2
+.r1:	bsr	.extent
+	bmi	.r3
+	lea	camp_need,a0
+	bfextu	(a0){d1:1},d0
+	bne.s	.rs
+	lea	camp_empty,a0			; not used : no image
+	clr.l	(a0)
+	sub.l	a4,a0
+	move.l	a0,(a3,d1.w*4)
+	bra.s	.r3
+.rs:	clr.w	-(sp)				; Fseek(its table), Fread(its bytes)
+	move.w	d4,-(sp)
+	move.l	d2,-(sp)
+	move.w	#$42,-(sp)
+	trap	#1
+	lea	10(sp),sp
+	cmp.l	d2,d0
+	bne	.cl
+	move.l	a5,-(sp)
+	move.l	d3,-(sp)
+	move.w	d4,-(sp)
+	move.w	#$3f,-(sp)
+	trap	#1
+	lea	12(sp),sp
+	cmp.l	d3,d0
+	bne	.cl
+	move.l	a5,d0				; its place : its offset and its images' moved
+	sub.l	a4,d0
+	move.l	d0,(a3,d1.w*4)
+	sub.l	d2,d0				; (the move)
+	move.l	(a5),d6
+	cmp.l	#256,d6				; (a set's count : 37 at most)
+	bhi	.cl
+	lea	4(a5),a0
+	bra.s	.m2
+.m1:	add.l	d0,(a0)+
+.m2:	dbra	d6,.m1
+	add.l	d3,a5
+	move.l	pp_tab+P_IMAGES,d6
+	sub.l	a4,d6
+.r3:	addq.w	#1,d1
+.r2:	cmp.w	d7,d1
+	blo	.r1
+	move.w	d4,-(sp)			; Fclose
+	move.w	#$3e,-(sp)
+	trap	#1
+	addq.l	#4,sp
+	moveq	#1,d0
+	bra.s	.r
+.cl:	move.w	d4,-(sp)
+	move.w	#$3e,-(sp)
+	trap	#1
+	addq.l	#4,sp
+.no:	moveq	#0,d0
+.r:	movem.l	(sp)+,d1-d7/a0-a6
+	rts
+; d0.w = a set : used (not one : $FF)
+.mark:	cmp.w	d7,d0
+	bhs.s	.mk
+	bfset	camp_need{d0:1}
+.mk:	rts
+; d1.w = a set -> N clear : one of the area, d2.l its offset, d3.l its size ; N set : not (d6 : IMAGES ; a3 : SETS)
+.extent:
+	move.l	(a3,d1.w*4),d2
+	cmp.l	d6,d2
+	blo.s	.ex
+	move.l	camp_file,d3
+	move.w	d1,d0
+	addq.w	#1,d0
+	cmp.w	d7,d0
+	bhs.s	.e1
+	move.l	(a3,d0.w*4),d0
+	cmp.l	d6,d0
+	blo.s	.e1
+	move.l	d0,d3
+.e1:	sub.l	d2,d3
+	moveq	#0,d0				; (N clear)
+	rts
+.ex:	moveq	#-1,d0
 	rts
 
 ; the start : the player's names (CAMP's : 60h bytes in front of its variables, as 4629 : the radio's $C, $N, $R), the pilots' table,
@@ -460,6 +628,10 @@ camp_vars:	ds.l	1
 camp_base:	ds.l	1			; DATA\FLIGHT.DAT in memory, its size, the room after it (a cockpit's)
 camp_size:	ds.l	1
 camp_room:	ds.l	1
+camp_file:	ds.l	1			; FLIGHT.DAT's whole size
+camp_head:	ds.b	8+4*P_COUNT
+camp_need:	ds.b	256/8			; (camp_sets : the sets used)
+camp_empty:	ds.l	1			; (a set without image : those not read)
 camp_state:	ds.b	$10000			; the flight's state (ms_start)
 camp_auto:	ds.w	1
 camp_own:	ds.w	773

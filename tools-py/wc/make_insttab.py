@@ -67,7 +67,7 @@ def main():
     L.append(f"IT_SO2VIEWS\tequ\t${0x1A00 + somap.DGROUPS['SO2.EXE'] + 0x117E:x}\t; (loop.so2_views : SO2.EXE's own, 3Eh bytes)")
     L += [f"IP_{n}\tequ\t{k}" for k, n in enumerate(make_fly.PIECES)]
     L += [f"IN_HEAD\tequ\t{make_fly.HEAD}", f"IN_VERSION\tequ\t{make_fly.VERSION}", f"IN_CPSIZE\tequ\t{make_fly.COCKPIT_SIZE}",
-          f"IN_NPIECES\tequ\t{len(make_fly.PIECES)}", f"IN_TLROWS\tequ\t{make_fly.TL_ROWS}",
+          f"IN_NPIECES\tequ\t{len(make_fly.PIECES)}", f"IN_NRECIPE\tequ\t{__import__('make_flight').recipe_count()}", f"IN_TLROWS\tequ\t{make_fly.TL_ROWS}",
           f"CT_AT\tequ\t${make_cmtext.AT:x}", f"CT_LEN\tequ\t${make_cmtext.LEN:x}"]   # (CAMP's texts : make_cmtext.py)
     L += [f"CT_AT{k}\tequ\t${make_cmtext.ATS[k][1]:x}" for k in (1, 2)]   # (SO1.EXE's, SO2.EXE's : DATA\TEXTS1.DAT, TEXTS2.DAT)
     out.write_text("\n".join(L) + "\n")

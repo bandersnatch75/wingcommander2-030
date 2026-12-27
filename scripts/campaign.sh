@@ -37,8 +37,8 @@ done
 tools/bin/vasmm68k_mot -m68030 -Ftos -tos-flags=7 -quiet -DCAMPAIGN=1 $MENU $OPTS -I src -I build/data -L "$HDN.lst" -o "$HDN/CAMP.PRG" src/play.s || exit 1
 # (the scenes of the flight, FSCENE.PRG : its memory, scripts/flyscene.sh's ; the missions : tools-py/make_missions.py)
 tools/bin/vasmm68k_mot -m68030 -Ftos -tos-flags=7 -quiet -DFLIGHT_CHILD=1 -I src -I build/data -o "$HDN/FSCENE.PRG" src/play.s || exit 1
-[ -n "$TEST" ] || [ -s "$HDN/DATA/FLIGHT.DAT" ] || { echo "Preparing the missions (once, ~30 s)..."; tools/venv/bin/python tools-py/make_missions.py > "$D/missions.txt" || exit 1; }
-[ -n "$TEST" ] && [ -n "$MISSIONS" ] && { HDN="build/campaign/${HDN##*/}" OPTS="-DCAMP_AUTO=${AUTO:-60}${CODE:+ -DCAMP_CODE=$CODE} $FLIGHT_OPTS" tools/venv/bin/python tools-py/make_missions.py -a $MISSIONS || exit 1; }
+[ -n "$TEST" ] || [ -s "$HDN/DATA/FLIGHT.DAT" ] || { echo "Preparing the missions (once, ~30 s)..."; SOURCE=x tools/venv/bin/python tools-py/make_missions.py > "$D/missions.txt" || exit 1; }
+[ -n "$TEST" ] && [ -n "$MISSIONS" ] && { HDN="build/campaign/${HDN##*/}" SOURCE=x OPTS="-DCAMP_AUTO=${AUTO:-60}${CODE:+ -DCAMP_CODE=$CODE} $FLIGHT_OPTS" tools/venv/bin/python tools-py/make_missions.py -a $MISSIONS || exit 1; }
 [ -n "$TEST" ] && [ -n "$INSTALL" ] && rm -f "$HDN/DATA/FLIGHT.DAT" "$HDN/DATA/"CPIT*.DAT   # (INSTALL=1 : CAMP makes them too)
 [ -n "$TEST" ] && [ -z "$INSTALL" ] && [ ! -s "$HDN/DATA/FLIGHT.DAT" ] && cp build/campaign/hd/DATA/FLIGHT.DAT build/campaign/hd/DATA/CPIT*.DAT "$HDN/DATA/"  # (else CAMP's installer would make them)
 IN=build/scene/in; mkdir -p "$IN"
